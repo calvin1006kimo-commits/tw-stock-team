@@ -118,6 +118,8 @@ def render_report_email(report: Dict[str, Any]) -> Tuple[str, str]:
         d = float(thermo["morning_delta"])
         delta_html = f" <span style='color:{_color_pct(d)};font-weight:700;'>（{d:+.1f}° 修正）</span>"
 
+    dashboard_url = _get_setting("DASHBOARD_URL", "https://calvin1006kimo-commits.github.io/tw-stock-team/")
+
     html = f"""
     <!DOCTYPE html>
     <html lang="zh-Hant">
@@ -137,7 +139,7 @@ def render_report_email(report: Dict[str, Any]) -> Tuple[str, str]:
         {_render_picks_table(sw_picks, "📈 推薦買進名單（短波段 3–15 交易日）")}
 
         <p style="margin-top:20px;padding-top:12px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;">
-          完整互動式 K 線圖與回歸測試實驗室請開啟本機儀表板：<a href="https://calvin1006kimo-commits.github.io/tw-stock-team/" style="color:#0284c7;">投資團隊儀表板</a><br/>
+          完整互動式 K 線圖、個股診斷與回歸測試實驗室請開啟線上儀表板：<a href="{dashboard_url}" style="color:#0284c7;">{dashboard_url}</a><br/>
           ⚠️ 本報告由自動化投研系統產出，僅供研究參考，不構成投資建議。
         </p>
       </div>
