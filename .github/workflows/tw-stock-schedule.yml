@@ -1,0 +1,85 @@
+name: Taiwan Stock Team Auto Schedule & Deploy
+
+on:
+  schedule:
+    # 台灣時間 = UTC + 8
+    # 1. 週一至週五 20:00 晚報 (UTC 12:00 Mon-Fri)
+    - cron: "0 12 * * 1-5"
+    # 2. 週二至週六 00:00 睡前報 (UTC 16:00 Mon-Fri)
+    - cron: "0 16 * * 1-5"
+    # 3. 週一至週五 06:00 早報 (UTC 22:00 Sun-Thu)
+    - cron: "0 22 * * 0-4"
+  workflow_dispatch:
+    inputs:
+      session:
+        description: "手動執行時段 (evening / midnight / morning / full_sync)"
+        required: true
+        default: "evening"
+        type: choice
+        options:
+          - evening
+          - midnight
+          - morning
+          - full_sync
+
+permissions:
+  contents: write
+
+jobs:
+  run-and-publish:
+    runs-on: ubuntu-latest
+    env:
+      GMAIL_SMTP_USER: ${{ secrets.GMAIL_SMTP_USER }}
+      GMAIL_SMTP_APP_PASSWORD: ${{ secrets.GMAIL_SMTP_APP_PASSWORD }}
+      REPORT_EMAIL_TO: ${{ secrets.REPORT_EMAIL_TO }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Determine session & run Taiwan Stock Team pipeline
+        run: |
+          SESSION="${{ github.event.inputs.session }}"
+          if [ -z "$SESSION" ]; then
+            CRON="${{ github.event.schedule }}"
+            if [ "$CRON" = "0 16 * * 1-5" ]; then
+              SESSION="midnight"
+            elif [ "$CRON" = "0 22 * * 0-4" ]; then
+              SESSION="morning"
+            else
+              SESSION="evening"
+            fi
+          fi
+          echo "Running session: $SESSION"
+
+          if [ ! -f "data/tw_stock_team.db" ] || [ "$SESSION" = "full_sync" ]; then
+            python3 sync_live.py
+            python3 send_report_now.py evening || true
+          elif [ "$SESSION" = "evening" ]; then
+            python3 -m engine.cli run-evening --mode live
+            python3 -m engine.cli backtest --days 70
+          elif [ "$SESSION" = "midnight" ]; then
+            python3 -m engine.cli run-midnight --mode live
+          elif [ "$SESSION" = "morning" ]; then
+            python3 -m engine.cli run-morning --mode live
+          fi
+
+      - name: Export static dashboard to docs/ for GitHub Pages
+        run: python3 export_static.py
+
+      - name: Commit & push updated dashboard and database
+        run: |
+          git config user.name "TW Stock AI Team Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/ data/tw_stock_team.db
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+          else
+            git commit -m "chore: update Taiwan stock report ($(date -u '+%Y-%m-%d %H:%M UTC'))"
+            git push
+          fi

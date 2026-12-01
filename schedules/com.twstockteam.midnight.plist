@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.twstockteam.midnight</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/bin/python3</string>
+    <string>-m</string>
+    <string>engine.cli</string>
+    <string>run-midnight</string>
+    <string>--mode</string>
+    <string>live</string>
+  </array>
+  <key>WorkingDirectory</key>
+  <string>/Users/calvinsu/.gemini/antigravity/scratch/tw-stock-team</string>
+  <key>StartCalendarInterval</key>
+  <array>
+    <!-- 週二至週六 00:00（對應週一至週五交易日的美股開盤夜） -->
+    <dict><key>Weekday</key><integer>2</integer><key>Hour</key><integer>0</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>3</integer><key>Hour</key><integer>0</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>4</integer><key>Hour</key><integer>0</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>0</integer><key>Minute</key><integer>0</integer></dict>
+    <dict><key>Weekday</key><integer>6</integer><key>Hour</key><integer>0</integer><key>Minute</key><integer>0</integer></dict>
+  </array>
+  <key>StandardOutPath</key>
+  <string>/Users/calvinsu/.gemini/antigravity/scratch/tw-stock-team/data/midnight.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/calvinsu/.gemini/antigravity/scratch/tw-stock-team/data/midnight.err.log</string>
+</dict>
+</plist>

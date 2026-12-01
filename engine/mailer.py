@@ -1,0 +1,178 @@
+from __future__ import annotations
+
+import os
+import smtplib
+import ssl
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
+from pathlib import Path
+from typing import Any, Dict, List, Tuple
+
+from .config import DATA_DIR, PROJECT_ROOT
+
+
+def _load_env_file() -> Dict[str, str]:
+    env_map: Dict[str, str] = {}
+    env_path = PROJECT_ROOT / ".env"
+    if not env_path.is_file():
+        return env_map
+    for raw in env_path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        k, v = line.split("=", 1)
+        env_map[k.strip()] = v.strip().strip('"').strip("'")
+    return env_map
+
+
+def _get_setting(key: str, default: str = "") -> str:
+    if os.environ.get(key):
+        return os.environ[key]
+    return _load_env_file().get(key, default)
+
+
+def _fmt_pct(val: float) -> str:
+    v = float(val or 0.0)
+    return f"{'+' if v > 0 else ''}{v:.2f}%"
+
+
+def _color_pct(val: float) -> str:
+    v = float(val or 0.0)
+    if v > 0:
+        return "#dc2626"  # 臺股紅漲
+    if v < 0:
+        return "#16a34a"  # 臺股綠跌
+    return "#334155"
+
+
+def _render_picks_table(picks: List[Dict[str, Any]], title: str) -> str:
+    if not picks:
+        return f"<p style='color:#64748b;font-size:13px;'>{title}：今日無符合門檻標的。</p>"
+
+    rows_html = []
+    for p in picks:
+        chg_color = _color_pct(p.get("change_pct", 0))
+        inst5 = int(p.get("inst_5d_lots", 0) or 0)
+        mgn5 = int(p.get("margin_5d_lots", 0) or 0)
+        tags = " / ".join(p.get("chip_trend_tags", [])[:2])
+        light = "🟢" if p.get("morning_light") == "green" else ("🟡" if p.get("morning_light") == "yellow" else "🔴")
+        rows_html.append(
+            f"""
+            <tr>
+              <td style="padding:8px 10px;border:1px solid #e2e8f0;font-weight:700;">{light} {p['code']} {p['name']}<br/><span style="font-size:11px;color:#64748b;font-weight:400;">{p['sector']} ・ {p['total_score']}分</span></td>
+              <td style="padding:8px 10px;border:1px solid #e2e8f0;text-align:right;font-weight:700;color:{chg_color};">{p['close']}<br/><span style="font-size:11px;">{_fmt_pct(p.get('change_pct', 0))}</span></td>
+              <td style="padding:8px 10px;border:1px solid #e2e8f0;text-align:center;">{p['entry_low']}～{p['entry_high']}<br/><span style="font-size:11px;color:#d97706;">上限 {p['chase_limit']}</span></td>
+              <td style="padding:8px 10px;border:1px solid #e2e8f0;text-align:center;color:#dc2626;font-weight:700;">{p['target_1']} / {p['target_2']}</td>
+              <td style="padding:8px 10px;border:1px solid #e2e8f0;text-align:center;color:#16a34a;font-weight:700;">{p['stop_loss']}</td>
+              <td style="padding:8px 10px;border:1px solid #e2e8f0;font-size:12px;">法人 {inst5:+,d}張 / 資 {mgn5:+,d}<br/><span style="color:#0284c7;">{tags}</span></td>
+            </tr>
+            """
+        )
+
+    return f"""
+    <h3 style="margin:18px 0 8px;font-size:15px;color:#0f172a;">{title}</h3>
+    <table style="width:100%;border-collapse:collapse;font-size:13px;background:#ffffff;">
+      <thead>
+        <tr style="background:#f1f5f9;color:#334155;">
+          <th style="padding:8px 10px;border:1px solid #e2e8f0;text-align:left;">標的 / 評分</th>
+          <th style="padding:8px 10px;border:1px solid #e2e8f0;text-align:right;">收盤</th>
+          <th style="padding:8px 10px;border:1px solid #e2e8f0;text-align:center;">建議買進</th>
+          <th style="padding:8px 10px;border:1px solid #e2e8f0;text-align:center;">目標 T1 / T2</th>
+          <th style="padding:8px 10px;border:1px solid #e2e8f0;text-align:center;">停損價</th>
+          <th style="padding:8px 10px;border:1px solid #e2e8f0;text-align:left;">5日籌碼趨勢</th>
+        </tr>
+      </thead>
+      <tbody>{"".join(rows_html)}</tbody>
+    </table>
+    """
+
+
+def render_report_email(report: Dict[str, Any]) -> Tuple[str, str]:
+    """Build (subject, html_body) for evening / midnight / morning report."""
+    session = report.get("session", "evening")
+    trade_date = report.get("trade_date", "")
+    thermo = report.get("thermometer", {})
+    score = float(thermo.get("score", 50.0))
+    zone = thermo.get("zone", "")
+
+    session_title = {
+        "evening": "🌙 20:00 晚報",
+        "midnight": "🛌 00:00 睡前報",
+        "morning": "☀️ 06:00 早報",
+    }.get(session, "投研報告")
+
+    subject = f"【臺股 AI 投資團隊】{trade_date} {session_title}｜市場溫度 {score:.1f}°（{zone}）"
+
+    dt_picks = report.get("day_trade_picks", [])
+    dt_under = [p for p in dt_picks if float(p.get("close", 0)) < 200.0]
+    dt_over = [p for p in dt_picks if float(p.get("close", 0)) >= 200.0]
+    sw_picks = report.get("swing_picks", [])
+
+    factors_rows = "".join(
+        f"<li style='margin:3px 0;'><strong>{f['name']}（{f['weight']}%）</strong>：{f['score']} 分 — {f['detail']}</li>"
+        for f in thermo.get("factors", [])
+    )
+
+    delta_html = ""
+    if session in ("midnight", "morning") and thermo.get("morning_delta"):
+        d = float(thermo["morning_delta"])
+        delta_html = f" <span style='color:{_color_pct(d)};font-weight:700;'>（{d:+.1f}° 修正）</span>"
+
+    html = f"""
+    <!DOCTYPE html>
+    <html lang="zh-Hant">
+    <body style="margin:0;padding:18px;background:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',sans-serif;color:#0f172a;">
+      <div style="max-width:780px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:20px;">
+        <h2 style="margin:0 0 6px;color:#0f172a;">📊 臺股 AI 投資團隊｜{trade_date} {session_title}</h2>
+        <p style="margin:0 0 14px;font-size:13.5px;color:#334155;">{report.get('market_summary', '')}</p>
+
+        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:14px;margin-bottom:14px;">
+          <div style="font-size:16px;font-weight:800;">🌡️ 市場信心溫度計：{score:.1f}° — {thermo.get('emoji', '')} {zone}{delta_html}</div>
+          <p style="margin:6px 0 8px;font-size:13px;color:#0369a1;"><strong>🛡️ 風控指令：</strong>{report.get('risk_guidance', '')}</p>
+          <ul style="margin:0;padding-left:18px;font-size:12.5px;color:#475569;">{factors_rows}</ul>
+        </div>
+
+        {_render_picks_table(dt_under, "⚡ 隔日沖名單｜💵 200 元以下精選（5 檔）")}
+        {_render_picks_table(dt_over, "⚡ 隔日沖名單｜💎 200 元以上精選（5 檔）")}
+        {_render_picks_table(sw_picks, "📈 推薦買進名單（短波段 3–15 交易日）")}
+
+        <p style="margin-top:20px;padding-top:12px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;">
+          完整互動式 K 線圖與回歸測試實驗室請開啟本機儀表板：<a href="http://127.0.0.1:8765" style="color:#0284c7;">http://127.0.0.1:8765</a><br/>
+          ⚠️ 本報告由自動化投研系統產出，僅供研究參考，不構成投資建議。
+        </p>
+      </div>
+    </body>
+    </html>
+    """
+    return subject, html
+
+
+def save_and_maybe_send_report_email(report: Dict[str, Any]) -> Tuple[bool, str, Path]:
+    """Always export latest HTML email to data/, and send via Gmail SMTP if configured in .env."""
+    subject, html = render_report_email(report)
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    out_path = DATA_DIR / f"email_{report.get('session', 'evening')}_latest.html"
+    out_path.write_text(html, encoding="utf-8")
+
+    smtp_user = _get_setting("GMAIL_SMTP_USER")
+    smtp_pass = _get_setting("GMAIL_SMTP_APP_PASSWORD")
+    to_addr = _get_setting("REPORT_EMAIL_TO", smtp_user)
+
+    if not smtp_user or not smtp_pass or not to_addr:
+        return False, "尚未設定 .env 的 Gmail SMTP 應用程式密碼（已產生 HTML 報表檔）", out_path
+
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"] = smtp_user
+    msg["To"] = to_addr
+    msg.attach(MIMEText(html, "html", "utf-8"))
+
+    try:
+        ca = "/etc/ssl/cert.pem" if os.path.exists("/etc/ssl/cert.pem") else None
+        ctx = ssl.create_default_context(cafile=ca) if ca else ssl.create_default_context()
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15, context=ctx) as server:
+            server.login(smtp_user, smtp_pass)
+            server.sendmail(smtp_user, [to_addr], msg.as_string())
+        return True, f"已自動寄出信件至 {to_addr}", out_path
+    except Exception as exc:
+        return False, f"SMTP 寄信失敗（{exc}）", out_path

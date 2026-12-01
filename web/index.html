@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>臺股 AI 投資團隊｜戰情儀表板</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">TW</div>
+      <div>
+        <h1>臺股 AI 投資團隊</h1>
+        <p class="subtitle">籌碼・線圖・價量・消息・夜盤校準・回歸測試</p>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="session-toggle" role="group" aria-label="報告時段切換">
+        <button id="btn-evening" class="session-btn active" data-session="evening">🌙 20:00 晚報</button>
+        <button id="btn-midnight" class="session-btn" data-session="midnight">🛌 00:00 睡前報</button>
+        <button id="btn-morning" class="session-btn" data-session="morning">☀️ 06:00 早報</button>
+      </div>
+
+      <form id="quick-search-form" class="quick-search">
+        <input id="quick-search-input" type="text" list="stock-datalist" placeholder="🔍 輸入股號/股名 (如 2317 鴻海)" autocomplete="off" />
+        <button type="submit" class="action-btn accent">診斷</button>
+      </form>
+      <datalist id="stock-datalist"></datalist>
+
+      <select id="date-select" class="date-select" aria-label="選擇交易日期"></select>
+
+      <div class="action-group">
+        <button id="btn-run-evening" class="action-btn" title="重新產出 20:00 晚報">重跑晚報</button>
+        <button id="btn-run-midnight" class="action-btn" title="重新產出 00:00 睡前報">睡前快訊</button>
+        <button id="btn-run-morning" class="action-btn" title="重新執行 06:00 早報校準">早報校準</button>
+        <button id="btn-run-backtest" class="action-btn accent" title="執行回歸測試員歷史驗證">跑回歸測試</button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="nav-tabs">
+    <button class="tab-btn active" data-tab="overview">📊 總覽與信心溫度計</button>
+    <button class="tab-btn" data-tab="day-trade">⚡ 隔日沖名單</button>
+    <button class="tab-btn" data-tab="swing">📈 推薦買進名單</button>
+    <button class="tab-btn" data-tab="diagnose">🔍 個股即時診斷</button>
+    <button class="tab-btn" data-tab="backtest">🧪 回歸測試實驗室</button>
+  </nav>
+
+  <main class="container">
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- Market Summary Banner -->
+    <section class="summary-banner" id="summary-banner">
+      <div class="summary-left">
+        <span id="session-pill" class="pill pill-evening">20:00 晚報</span>
+        <span id="market-summary-text">載入最新投研報告中...</span>
+      </div>
+      <div class="summary-meta" id="report-meta"></div>
+    </section>
+
+    <!-- TAB 1: OVERVIEW & SENTIMENT THERMOMETER -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="grid-hero">
+        <!-- Market Sentiment Thermometer Card -->
+        <div class="card thermometer-card">
+          <div class="card-header">
+            <div>
+              <h2>🌡️ 市場信心溫度計（0–100 人氣溫度）</h2>
+              <p class="muted">成交量 20% ・ 法人連買賣 25% ・ 融資變化 15% ・ 新聞風向 20% ・ RSI 20%</p>
+            </div>
+            <span id="thermo-zone-badge" class="zone-badge">--</span>
+          </div>
+
+          <div class="thermo-body">
+            <div class="gauge-wrap">
+              <svg id="thermo-gauge" viewBox="0 0 260 155" class="gauge-svg">
+                <defs>
+                  <linearGradient id="thermoGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                    <stop offset="0%" stop-color="#38bdf8" />
+                    <stop offset="35%" stop-color="#60a5fa" />
+                    <stop offset="55%" stop-color="#a3e635" />
+                    <stop offset="78%" stop-color="#f59e0b" />
+                    <stop offset="100%" stop-color="#ef4444" />
+                  </linearGradient>
+                </defs>
+                <path d="M 25 130 A 105 105 0 0 1 235 130" fill="none" stroke="#1f2937" stroke-width="18" stroke-linecap="round" />
+                <path d="M 25 130 A 105 105 0 0 1 235 130" fill="none" stroke="url(#thermoGrad)" stroke-width="18" stroke-linecap="round" />
+                <g id="gauge-needle" transform="rotate(-90 130 130)">
+                  <line x1="130" y1="130" x2="130" y2="38" stroke="#f8fafc" stroke-width="3.5" stroke-linecap="round" />
+                  <circle cx="130" cy="130" r="7" fill="#f8fafc" />
+                </g>
+                <text x="20" y="150" fill="#94a3b8" font-size="11">0 冰點</text>
+                <text x="115" y="18" fill="#94a3b8" font-size="11">50 中性</text>
+                <text x="205" y="150" fill="#94a3b8" font-size="11">100 過熱</text>
+              </svg>
+              <div class="gauge-readout">
+                <span id="thermo-score" class="big-score">--</span>
+                <span class="score-unit">°</span>
+                <span id="thermo-delta" class="delta-badge hidden"></span>
+              </div>
+            </div>
+
+            <div class="factors-list" id="thermo-factors"></div>
+          </div>
+
+          <div class="risk-guidance-box">
+            <strong>🛡️ 總策略師動態風控指令：</strong>
+            <span id="risk-guidance-text">--</span>
+          </div>
+        </div>
+
+        <!-- Global & Night Session Card -->
+        <div class="card global-card">
+          <div class="card-header">
+            <div>
+              <h2>🌐 國際股市與台指期夜盤</h2>
+              <p class="muted">06:00 早報盤前校準依據</p>
+            </div>
+            <span id="global-bias-badge" class="pill">--</span>
+          </div>
+          <div class="global-metrics" id="global-metrics"></div>
+          <p class="global-summary" id="global-summary">--</p>
+          <ul class="headline-list" id="global-headlines"></ul>
+        </div>
+      </div>
+
+      <!-- 30-day Thermometer Trend vs TAIEX -->
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>📈 近 30 日人氣溫度 vs. 加權指數走勢</h2>
+            <p class="muted">橘紅線：市場信心溫度計（0–100）｜ 藍虛線：加權指數收盤價</p>
+          </div>
+          <div class="kpi-inline" id="taiex-kpi"></div>
+        </div>
+        <canvas id="trend-canvas" height="220"></canvas>
+      </div>
+
+      <!-- Quick Picks Preview -->
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <h2>⚡ 隔日沖名單速覽</h2>
+            <button class="link-btn" data-jump="day-trade">查看全部 →</button>
+          </div>
+          <div id="overview-daytrade-list" class="mini-pick-list"></div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <h2>📈 推薦買進名單速覽</h2>
+            <button class="link-btn" data-jump="swing">查看全部 →</button>
+          </div>
+          <div id="overview-swing-list" class="mini-pick-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: DAY TRADE LIST -->
+    <section id="tab-day-trade" class="tab-panel">
+      <div class="section-intro">
+        <div>
+          <h2>⚡ 每日隔日沖精選名單（200 元以下 5 檔 ＋ 200 元以上 5 檔）</h2>
+          <p class="muted">收盤後 20:00 產出建議買進／賣出／停損價，隔日 06:00 依夜盤更新紅黃綠燈號。點擊任一標的查看互動式 K 線圖與四大分析師完整論點。</p>
+        </div>
+      </div>
+
+      <div class="tier-header">
+        <h3>💵 200 元以下精選（5 檔）</h3>
+        <span class="pill pill-neutral" id="count-under-200">0 檔</span>
+      </div>
+      <div id="day-trade-under-200" class="pick-cards-grid" style="margin-bottom:24px;"></div>
+
+      <div class="tier-header">
+        <h3>💎 200 元以上精選（5 檔）</h3>
+        <span class="pill pill-morning" id="count-over-200">0 檔</span>
+      </div>
+      <div id="day-trade-over-200" class="pick-cards-grid"></div>
+    </section>
+
+    <!-- TAB 3: SWING BUY LIST -->
+    <section id="tab-swing" class="tab-panel">
+      <div class="section-intro">
+        <div>
+          <h2>📈 推薦買進名單（短波段 3–15 交易日）</h2>
+          <p class="muted">篩選均線多頭排列、法人連續布局且具題材催化之波段標的，附分批承接區間與停損位。</p>
+        </div>
+      </div>
+      <div id="swing-cards" class="pick-cards-grid"></div>
+    </section>
+
+    <!-- TAB 3.5: ON-DEMAND STOCK DIAGNOSIS -->
+    <section id="tab-diagnose" class="tab-panel">
+      <div class="card" style="margin-bottom:18px;">
+        <div class="card-header">
+          <div>
+            <h2>🔍 個股即時診斷與操作建議</h2>
+            <p class="muted">輸入任意臺股代號或中文股名（例如 2317、鴻海、2330、長榮），由四大分析師與總策略師即時產出操作評級、隔日沖／波段買賣停損價與籌碼趨勢。</p>
+          </div>
+        </div>
+        <form id="diagnose-form" class="diagnose-form">
+          <input id="diagnose-input" type="text" list="stock-datalist" placeholder="請輸入臺股代號或股名，例如：2317 或 鴻海" autocomplete="off" />
+          <button type="submit" class="apply-btn">立即診斷並產出建議</button>
+        </form>
+        <div class="quick-chips" id="quick-stock-chips"></div>
+      </div>
+
+      <div id="diagnose-result" class="hidden">
+        <div class="card" style="margin-bottom:16px;">
+          <div class="card-header">
+            <div>
+              <h2 id="diag-title">--</h2>
+              <p id="diag-subtitle" class="muted">--</p>
+            </div>
+            <span id="diag-rating-badge" class="pill">--</span>
+          </div>
+          <div id="diag-advice-box" class="advice-box"></div>
+          <div class="modal-price-strip" id="diag-price-strip" style="margin-top:14px;"></div>
+        </div>
+
+        <div class="chart-box">
+          <div class="chart-legend">
+            <span><i class="dot up"></i>紅K上漲</span>
+            <span><i class="dot down"></i>綠K下跌</span>
+            <span><i class="line ma5"></i>5MA</span>
+            <span><i class="line ma10"></i>10MA</span>
+            <span><i class="line ma20"></i>20MA</span>
+            <span><i class="line target"></i>目標 T1</span>
+            <span><i class="line stop"></i>停損價</span>
+          </div>
+          <canvas id="diag-kline-canvas" height="280"></canvas>
+        </div>
+
+        <div class="chart-box">
+          <div class="chart-legend">
+            <strong>🏦 近 10 日三大法人買賣超趨勢（張）</strong>
+            <span><i class="dot up"></i>法人買超</span>
+            <span><i class="dot down"></i>法人賣超</span>
+            <span id="diag-chip-summary" class="muted"></span>
+          </div>
+          <canvas id="diag-chip-canvas" height="125"></canvas>
+        </div>
+
+        <div class="analysts-grid" id="diag-analysts"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: BACKTEST LAB -->
+    <section id="tab-backtest" class="tab-panel">
+      <div class="kpi-grid" id="bt-kpi-grid"></div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>📉 隔日沖策略歷史權益曲線</h2>
+              <p class="muted" id="bt-cost-note">基準資金 = 100（已扣除手續費、證交稅與滑價）</p>
+            </div>
+          </div>
+          <canvas id="equity-canvas" height="230"></canvas>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>🌡️ 各溫度區間勝率驗證</h2>
+              <p class="muted">檢視策略在不同市場人氣溫度帶的真實勝率與平均報酬</p>
+            </div>
+          </div>
+          <div id="temp-band-bars" class="band-bars"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>🧠 回歸測試員｜策略參數優化提案</h2>
+            <p class="muted">由回歸測試員自動分析回測瓶頸，需經你（投資長 CIO）核准才會套用</p>
+          </div>
+        </div>
+        <div id="proposals-list" class="proposals-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>📋 每日實盤驗收對帳表（Forward-Test Audit）</h2>
+            <p class="muted">自動比對「昨日晚報建議價」與「隔日實際開高低收」之真實命中與損益</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>訊號日</th>
+                <th>驗證日</th>
+                <th>標的</th>
+                <th>建議買進區間</th>
+                <th>目標 T1 / 停損</th>
+                <th>實際開 / 高 / 低 / 收</th>
+                <th>結果判定</th>
+                <th>淨報酬</th>
+              </tr>
+            </thead>
+            <tbody id="audit-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- STOCK DEEP-DIVE MODAL -->
+  <div id="stock-modal" class="modal hidden" role="dialog" aria-modal="true">
+    <div class="modal-backdrop" id="modal-close-bg"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <div>
+          <h2 id="modal-title">--</h2>
+          <p id="modal-subtitle" class="muted">--</p>
+        </div>
+        <button id="modal-close-btn" class="close-btn">✕</button>
+      </div>
+
+      <div class="modal-body">
+        <div id="modal-advice-box" class="advice-box" style="margin-bottom:14px;"></div>
+        <div class="modal-price-strip" id="modal-price-strip"></div>
+        <div class="chart-box">
+          <div class="chart-legend">
+            <span><i class="dot up"></i>紅K上漲</span>
+            <span><i class="dot down"></i>綠K下跌</span>
+            <span><i class="line ma5"></i>5MA</span>
+            <span><i class="line ma10"></i>10MA</span>
+            <span><i class="line ma20"></i>20MA</span>
+            <span><i class="line target"></i>目標 T1</span>
+            <span><i class="line stop"></i>停損價</span>
+          </div>
+          <canvas id="kline-canvas" height="280"></canvas>
+        </div>
+        <div class="chart-box">
+          <div class="chart-legend">
+            <strong>🏦 近 10 日三大法人買賣超趨勢（張）</strong>
+            <span><i class="dot up"></i>法人買超</span>
+            <span><i class="dot down"></i>法人賣超</span>
+            <span id="modal-chip-summary" class="muted"></span>
+          </div>
+          <canvas id="chip-canvas" height="125"></canvas>
+        </div>
+        <div class="analysts-grid" id="modal-analysts"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <span>臺股 AI 投資團隊 v1.0｜每日 20:00 晚報・00:00 睡前報・06:00 早報・自動化回歸測試</span>
+    <span>⚠️ 本系統僅供投資研究與紀律輔助，不構成投資建議，交易風險請自行控管。</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
