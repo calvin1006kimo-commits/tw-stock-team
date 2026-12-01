@@ -82,7 +82,7 @@ async function apiGet(url) {
 
 async function apiPost(url, body = {}) {
   if (state.staticMode) {
-    showToast("目前為 GitHub Pages 雲端靜態版，報告由 GitHub Actions 每日 20:00 / 00:00 / 06:00 自動更新！");
+    showToast("目前為 GitHub Pages 雲端靜態版，報告由 GitHub Actions 每日 21:00 / 00:00 / 06:00 自動更新！");
     return { ok: false, static: true };
   }
   const r = await fetch(url, {
@@ -244,7 +244,7 @@ function renderOverview(data) {
     pill.textContent = "🛌 00:00 睡前報";
     pill.className = "pill pill-midnight";
   } else {
-    pill.textContent = "🌙 20:00 晚報";
+    pill.textContent = "🌙 21:00 晚報";
     pill.className = "pill pill-evening";
   }
   document.getElementById("market-summary-text").textContent = rep.market_summary;

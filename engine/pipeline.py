@@ -166,7 +166,7 @@ def run_evening_report(
     ]
 
     market_summary = (
-        f"【20:00 晚報】加權指數收 {thermo['taiex_close']:,.2f}（{thermo['taiex_change_pct']:+.2f}%），"
+        f"【21:00 晚報】加權指數收 {thermo['taiex_close']:,.2f}（{thermo['taiex_change_pct']:+.2f}%），"
         f"成交值 {thermo['turnover_billion']:.0f} 億元；外資 {thermo['foreign_net_billion']:+.1f} 億、"
         f"投信 {thermo['trust_net_billion']:+.1f} 億。市場信心溫度計為 {thermo['score']:.1f}°（{thermo['zone']}）。"
     )
