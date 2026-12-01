@@ -39,6 +39,7 @@ def export_static_site() -> dict[str, Any]:
     _write_json(API_DIR / "dates.json", {"dates": dates})
     stocks_payload = server._list_stocks_payload()
     _write_json(API_DIR / "stocks.json", stocks_payload)
+    _write_json(API_DIR / "rankings.json", server._get_rankings_payload())
     _write_json(API_DIR / "backtest.json", server._get_backtest_payload())
 
     # 2. Overview snapshots for every date & session + latest shortcuts

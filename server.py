@@ -89,6 +89,39 @@ def _list_stocks_payload() -> Dict[str, Any]:
     return {"stocks": [dict(r) for r in rows]}
 
 
+def _get_rankings_payload(trade_date: str | None = None) -> Dict[str, Any]:
+    """Return full evaluated rankings across all tracked stocks for dimension switching."""
+    conn = get_connection(DB_PATH)
+    if not trade_date:
+        r = conn.execute("SELECT MAX(trade_date) AS d FROM daily_bars").fetchone()
+        trade_date = r["d"] if r and r["d"] else None
+    stocks = [dict(r) for r in conn.execute("SELECT * FROM stocks ORDER BY code ASC").fetchall()]
+    bars_map: Dict[str, list] = {}
+    for s in stocks:
+        rows = conn.execute(
+            "SELECT * FROM daily_bars WHERE code = ? AND trade_date <= ? ORDER BY trade_date ASC",
+            (s["code"], trade_date),
+        ).fetchall()
+        bars_map[s["code"]] = [dict(r) for r in rows[-60:]]
+    conn.close()
+
+    analyst_w = get_config_value("analyst_weights", DEFAULT_ANALYST_WEIGHTS)
+    thermo_w = get_config_value("thermometer_weights", DEFAULT_THERMOMETER_WEIGHTS)
+    params = get_config_value("strategy_params", DEFAULT_STRATEGY_PARAMS)
+
+    items = []
+    for s in stocks:
+        bars = bars_map.get(s["code"], [])
+        if len(bars) < 10:
+            continue
+        ev = evaluate_stock_full(s, bars, analyst_weights=analyst_w, thermo_weights=thermo_w)
+        plan = build_price_plan(ev, "day_trade", {"score": 60, "chase_limit_delta": 0.0}, params=params)
+        items.append(plan)
+
+    items.sort(key=lambda x: x["total_score"], reverse=True)
+    return {"trade_date": trade_date, "items": items}
+
+
 def _get_stock_payload(query: str, trade_date: str | None) -> Dict[str, Any]:
     q_clean = query.strip()
     conn = get_connection(DB_PATH)
@@ -279,6 +312,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
         if path == "/api/stocks":
             self._send_json(_list_stocks_payload())
+            return
+
+        if path == "/api/rankings":
+            date_arg = qs.get("date", [None])[0]
+            self._send_json(_get_rankings_payload(date_arg))
             return
 
         if path == "/api/diagnose":

@@ -44,6 +44,7 @@
     <button class="tab-btn active" data-tab="overview">📊 總覽與信心溫度計</button>
     <button class="tab-btn" data-tab="day-trade">⚡ 隔日沖名單</button>
     <button class="tab-btn" data-tab="swing">📈 推薦買進名單</button>
+    <button class="tab-btn" data-tab="rankings">🏆 面向排行推薦</button>
     <button class="tab-btn" data-tab="diagnose">🔍 個股即時診斷</button>
     <button class="tab-btn" data-tab="backtest">🧪 回歸測試實驗室</button>
   </nav>
@@ -188,6 +189,38 @@
         </div>
       </div>
       <div id="swing-cards" class="pick-cards-grid"></div>
+    </section>
+
+    <!-- TAB 3.2: DIMENSION RANKINGS -->
+    <section id="tab-rankings" class="tab-panel">
+      <div class="card" style="margin-bottom:18px;">
+        <div class="card-header">
+          <div>
+            <h2>🏆 依分析面向切換推薦排行</h2>
+            <p class="muted">可自由切換「籌碼、線圖技術、價量、消息、人氣溫度、綜合」作為主排序依據，並篩選 200 元上下價位區間。</p>
+          </div>
+          <span class="pill pill-neutral" id="rankings-count-badge">--</span>
+        </div>
+
+        <div class="filter-bar">
+          <div class="filter-group" id="rank-dim-buttons" role="group" aria-label="排序面向">
+            <button class="dim-btn active" data-dim="total">🎯 綜合評分</button>
+            <button class="dim-btn" data-dim="chip">🏦 籌碼面</button>
+            <button class="dim-btn" data-dim="chart">📐 技術線圖</button>
+            <button class="dim-btn" data-dim="price_volume">📊 價量動能</button>
+            <button class="dim-btn" data-dim="news">📰 消息題材</button>
+            <button class="dim-btn" data-dim="temp">🌡️ 人氣溫度</button>
+          </div>
+
+          <div class="filter-group" id="rank-tier-buttons" role="group" aria-label="價位篩選">
+            <button class="tier-btn active" data-tier="all">全部價位</button>
+            <button class="tier-btn" data-tier="under_200">💵 200 元以下</button>
+            <button class="tier-btn" data-tier="over_200">💎 200 元以上</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="rankings-cards" class="pick-cards-grid"></div>
     </section>
 
     <!-- TAB 3.5: ON-DEMAND STOCK DIAGNOSIS -->

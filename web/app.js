@@ -3,6 +3,9 @@ const state = {
   date: null,
   dates: [],
   stocks: [],
+  rankings: [],
+  rankDim: "total",
+  rankTier: "all",
   overview: null,
   backtest: null,
   staticMode: false,
@@ -34,6 +37,7 @@ async function _staticFallbackGet(url) {
   const p = u.pathname;
   if (p.endsWith("/api/dates")) return (await fetch("./api/dates.json")).json();
   if (p.endsWith("/api/stocks")) return (await fetch("./api/stocks.json")).json();
+  if (p.endsWith("/api/rankings")) return (await fetch("./api/rankings.json")).json();
   if (p.endsWith("/api/backtest")) return (await fetch("./api/backtest.json")).json();
   if (p.endsWith("/api/overview")) {
     const sess = u.searchParams.get("session") || "evening";
@@ -130,6 +134,95 @@ async function loadOverview() {
   renderPickCards("day-trade-under-200", dtUnder, "day_trade");
   renderPickCards("day-trade-over-200", dtOver, "day_trade");
   renderPickCards("swing-cards", data.report.swing_picks, "swing");
+}
+
+const DIM_META = {
+  total: { label: "綜合評分", getScore: (p) => Number(p.total_score || 0), reasonKey: null },
+  chip: { label: "籌碼面", getScore: (p) => Number((p.scores && p.scores.chip) || 0), reasonKey: "chip" },
+  chart: { label: "技術線圖", getScore: (p) => Number((p.scores && p.scores.chart) || 0), reasonKey: "chart" },
+  price_volume: { label: "價量動能", getScore: (p) => Number((p.scores && p.scores.price_volume) || 0), reasonKey: "price_volume" },
+  news: { label: "消息題材", getScore: (p) => Number((p.scores && p.scores.news) || 0), reasonKey: "news" },
+  temp: { label: "人氣溫度", getScore: (p) => Number((p.stock_thermometer && p.stock_thermometer.score) || 0), reasonKey: null },
+};
+
+async function loadRankings() {
+  const q = state.date ? `?date=${encodeURIComponent(state.date)}` : "";
+  const data = await apiGet(`/api/rankings${q}`);
+  state.rankings = data.items || [];
+  renderRankings();
+}
+
+function renderRankings() {
+  const el = document.getElementById("rankings-cards");
+  if (!el) return;
+  const meta = DIM_META[state.rankDim] || DIM_META.total;
+  let list = [...(state.rankings || [])];
+
+  if (state.rankTier === "under_200") {
+    list = list.filter((p) => Number(p.close) < 200);
+  } else if (state.rankTier === "over_200") {
+    list = list.filter((p) => Number(p.close) >= 200);
+  }
+
+  list.sort((a, b) => meta.getScore(b) - meta.getScore(a) || b.total_score - a.total_score);
+
+  const badge = document.getElementById("rankings-count-badge");
+  if (badge) badge.textContent = `${meta.label}排序・共 ${list.length} 檔`;
+
+  if (list.length === 0) {
+    el.innerHTML = `<div class="card"><p class="muted">目前篩選條件下無符合標的。</p></div>`;
+    return;
+  }
+
+  el.innerHTML = list
+    .map((p, idx) => {
+      const rank = idx + 1;
+      const focusScore = meta.getScore(p);
+      const focusUnit = state.rankDim === "temp" ? "°" : " 分";
+      const focusReason = meta.reasonKey && p.reasons && p.reasons[meta.reasonKey]
+        ? p.reasons[meta.reasonKey]
+        : p.action_note;
+      return `
+      <article class="pick-card" onclick="openStockModal('${p.code}')">
+        <div class="pick-top">
+          <div>
+            <span class="rank-badge ${rank <= 3 ? "top3" : ""}">#${rank}</span>
+            <span class="pick-code">${p.code} ${p.name}</span>
+            <span class="pick-sector">${p.sector}</span>
+            <div class="muted" style="margin-top:3px;">
+              收盤 <strong class="${clsSign(p.change_pct)}">${p.close} (${fmtSigned(p.change_pct)})</strong>
+              ・ 綜合 ${p.total_score} 分 ・ 個股溫度 ${p.stock_thermometer.emoji} ${p.stock_thermometer.score}°
+            </div>
+          </div>
+          <div class="score-chip">${meta.label} ${focusScore.toFixed(1)}${focusUnit}</div>
+        </div>
+
+        <div class="focus-reason">💡 <strong>${meta.label}重點：</strong>${focusReason}</div>
+
+        <div class="price-plan-grid">
+          <div class="pp-box">
+            <div class="pp-label">建議買進區間（上限 ${p.chase_limit}）</div>
+            <div class="pp-val">${p.entry_low} ～ ${p.entry_high}</div>
+          </div>
+          <div class="pp-box">
+            <div class="pp-label">目標 T1 / 停損價</div>
+            <div class="pp-val"><span class="up">${p.target_1}</span> / <span class="down">${p.stop_loss}</span></div>
+          </div>
+        </div>
+
+        <div class="subscores">
+          <div class="subscore-item ${state.rankDim === "chip" ? "highlight" : ""}"><span>籌碼</span><strong>${p.scores.chip}</strong></div>
+          <div class="subscore-item ${state.rankDim === "chart" ? "highlight" : ""}"><span>線圖</span><strong>${p.scores.chart}</strong></div>
+          <div class="subscore-item ${state.rankDim === "price_volume" ? "highlight" : ""}"><span>價量</span><strong>${p.scores.price_volume}</strong></div>
+          <div class="subscore-item ${state.rankDim === "news" ? "highlight" : ""}"><span>消息</span><strong>${p.scores.news}</strong></div>
+        </div>
+
+        <div style="display:flex; flex-wrap:wrap; gap:6px;">
+          ${(p.chip_trend_tags || []).map((t) => `<span class="pill pill-neutral">${t}</span>`).join("")}
+        </div>
+      </article>`;
+    })
+    .join("");
 }
 
 async function loadBacktest() {
@@ -863,6 +956,9 @@ function switchTab(tabName) {
   });
   if (tabName === "backtest") {
     loadBacktest();
+  } else if (tabName === "rankings") {
+    if (!state.rankings || state.rankings.length === 0) loadRankings();
+    else renderRankings();
   } else if (tabName === "overview" && state.overview) {
     requestAnimationFrame(() => drawTrendChart(state.overview.thermometer_trend || []));
   }
@@ -965,6 +1061,22 @@ document.addEventListener("DOMContentLoaded", async () => {
     .filter((s) => featured.includes(s.code))
     .map((s) => `<button type="button" class="chip-btn" onclick="runDiagnoseInTab('${s.code}')">${s.code} ${s.name}</button>`)
     .join("");
+
+  // Dimension & Tier ranking filter buttons
+  document.querySelectorAll(".dim-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.rankDim = btn.dataset.dim;
+      document.querySelectorAll(".dim-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      renderRankings();
+    });
+  });
+  document.querySelectorAll(".tier-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.rankTier = btn.dataset.tier;
+      document.querySelectorAll(".tier-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      renderRankings();
+    });
+  });
 
   // Modal close
   const closeModal = () => document.getElementById("stock-modal").classList.add("hidden");
