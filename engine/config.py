@@ -78,6 +78,7 @@ STOCK_UNIVERSE: List[Dict[str, object]] = [
     {"code": "2882", "name": "國泰金", "sector": "金融", "base_price": 70.0, "vol_lots": 32000, "beta": 0.85},
     {"code": "2891", "name": "中信金", "sector": "金融", "base_price": 38.0, "vol_lots": 58000, "beta": 0.85},
     {"code": "2301", "name": "光寶科", "sector": "電源/AI", "base_price": 110.0, "vol_lots": 18000, "beta": 1.20},
+    {"code": "3708", "name": "上緯投控", "sector": "綠能/風電", "base_price": 115.0, "vol_lots": 6500, "beta": 1.35},
 ]
 
 # Well-known Taiwan day-trading brokerage branches for chip analysis annotations
