@@ -1,18 +1,10 @@
 name: Taiwan Stock Team Auto Schedule & Deploy
 
 on:
-  schedule:
-    # 台灣時間 = UTC + 8（刻意避開 :00 整點尖峰，避免 GitHub Actions 排程略過）
-    # 1. 週一至週五 21:07 晚報 (UTC 13:07 Mon-Fri，等 20:30 融資融券全部到位)
-    - cron: "7 13 * * 1-5"
-    # 2. 週二至週六 00:07 睡前報 (UTC 16:07 Mon-Fri)
-    - cron: "7 16 * * 1-5"
-    # 3. 週一至週五 06:07 早報 (UTC 22:07 Sun-Thu)
-    - cron: "7 22 * * 0-4"
   workflow_dispatch:
     inputs:
       session:
-        description: "手動執行時段 (evening / midnight / morning / full_sync)"
+        description: "執行時段 (evening / midnight / morning / full_sync)"
         required: true
         default: "evening"
         type: choice
