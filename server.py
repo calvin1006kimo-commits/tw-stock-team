@@ -96,6 +96,17 @@ def _run_background_sync(force: bool = False) -> Dict[str, Any]:
                 )
                 conn.commit()
                 conn.close()
+                # Also silently refresh docs/ and push to GitHub Pages
+                try:
+                    import subprocess
+                    subprocess.run(["/usr/bin/python3", str(PROJECT_ROOT / "export_static.py")], cwd=str(PROJECT_ROOT), check=False)
+                    subprocess.run(["git", "add", "data/tw_stock_team.db", "docs/"], cwd=str(PROJECT_ROOT), check=False)
+                    diff_rc = subprocess.run(["git", "diff", "--cached", "--quiet"], cwd=str(PROJECT_ROOT)).returncode
+                    if diff_rc != 0:
+                        subprocess.run(["git", "commit", "-m", f"chore: live web sync ({latest})"], cwd=str(PROJECT_ROOT), check=False)
+                        subprocess.run(["/usr/bin/python3", str(PROJECT_ROOT / "push_to_github.py")], cwd=str(PROJECT_ROOT), check=False)
+                except Exception:
+                    pass
             with _SYNC_LOCK:
                 _SYNC_STATE["last_sync_ts"] = time.time()
                 _SYNC_STATE["last_sync_at"] = dt.datetime.now().strftime("%H:%M:%S")
