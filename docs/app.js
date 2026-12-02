@@ -2,12 +2,14 @@ function getDefaultSessionByTime(latestDateMeta) {
   // Compute current hour in Asia/Taipei (UTC+8) regardless of browser timezone
   const now = new Date();
   const twHour = (now.getUTCHours() + 8) % 24;
+  const twMin = now.getUTCMinutes();
+  const twMins = twHour * 60 + twMin;
   let preferred = "morning";
-  if (twHour >= 21) {
+  if (twMins >= 21 * 60) {
     preferred = "evening";
-  } else if (twHour >= 14) {
+  } else if (twMins >= 14 * 60 + 30) {
     preferred = "close";
-  } else if (twHour < 6) {
+  } else if (twMins < 6 * 60) {
     preferred = "midnight";
   } else {
     preferred = "morning";
@@ -277,7 +279,7 @@ function renderOverview(data) {
     pill.textContent = "🛌 00:00 睡前報";
     pill.className = "pill pill-midnight";
   } else if (rep.session === "close") {
-    pill.textContent = "🔔 14:00 收盤報";
+    pill.textContent = "🔔 14:30 收盤報";
     pill.className = "pill pill-close";
   } else {
     pill.textContent = "🌙 21:00 晚報";

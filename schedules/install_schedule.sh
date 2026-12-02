@@ -10,4 +10,4 @@ for name in com.twstockteam.close.plist com.twstockteam.evening.plist com.twstoc
   launchctl load "$DEST/$name"
 done
 
-echo "✅ 已啟用 macOS 四時段自動排程：14:00 收盤報、21:00 晚報、00:00 睡前報（週二～六）、06:00 早報！"
+echo "✅ 已啟用 macOS 四時段自動排程：14:30 收盤報、21:00 晚報、00:00 睡前報（週二～六）、06:00 早報！"

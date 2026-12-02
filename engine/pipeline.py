@@ -155,7 +155,7 @@ def run_close_report(
         item["morning_note"] = "🔔 收盤初版快訊（21:00 晚報將補齊最新三大法人與融資籌碼）"
 
     market_summary = (
-        f"【14:00 收盤報】加權指數收 {thermo['taiex_close']:,.2f}（{thermo['taiex_change_pct']:+.2f}%），"
+        f"【14:30 收盤報】加權指數收 {thermo['taiex_close']:,.2f}（{thermo['taiex_change_pct']:+.2f}%），"
         f"成交值 {thermo['turnover_billion']:.0f} 億元。初版市場溫度計 {thermo['score']:.1f}°（{thermo['zone']}），"
         f"三大法人與最新融資將於 21:00 晚報完成最終定案。"
     )
