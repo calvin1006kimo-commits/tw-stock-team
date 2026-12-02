@@ -59,6 +59,150 @@ def _load_market_thermo(trade_date: str, db_path: Path = DB_PATH) -> Optional[Di
     }
 
 
+def run_close_report(
+    trade_date: Optional[str] = None,
+    mode: str = "demo",
+    db_path: Path = DB_PATH,
+) -> Dict[str, Any]:
+    """Run the 14:00 Market Close Report (first-look price/volume + forward audit right after 13:30 close)."""
+    init_db(db_path)
+    actual_mode = mode
+    live_note = ""
+    if mode == "live":
+        ok, live_note = try_fetch_live_twse_latest(db_path)
+        if not ok:
+            actual_mode = "demo_fallback"
+
+    conn = get_connection(db_path)
+    if not trade_date:
+        row = conn.execute("SELECT MAX(trade_date) AS d FROM market_daily").fetchone()
+        trade_date = row["d"] if row and row["d"] else None
+    prev_row = conn.execute(
+        "SELECT MAX(trade_date) AS d FROM market_daily WHERE trade_date < ?",
+        (trade_date,),
+    ).fetchone()
+    prev_date = prev_row["d"] if prev_row else None
+
+    stocks = [dict(r) for r in conn.execute("SELECT * FROM stocks").fetchall()]
+    all_bars_by_code: Dict[str, List[Dict[str, Any]]] = {}
+    for s in stocks:
+        rows = conn.execute(
+            "SELECT * FROM daily_bars WHERE code = ? AND trade_date <= ? ORDER BY trade_date ASC",
+            (s["code"], trade_date),
+        ).fetchall()
+        all_bars_by_code[s["code"]] = [dict(r) for r in rows[-70:]]
+    conn.close()
+
+    if prev_date:
+        run_forward_audit_for_date(prev_date, trade_date, db_path=db_path)
+
+    thermo = _load_market_thermo(trade_date, db_path=db_path)
+    if not thermo:
+        raise RuntimeError(f"找不到 {trade_date} 的大盤資料")
+
+    analyst_weights = get_config_value("analyst_weights", DEFAULT_ANALYST_WEIGHTS, db_path=db_path)
+    thermo_weights = get_config_value("thermometer_weights", DEFAULT_THERMOMETER_WEIGHTS, db_path=db_path)
+    params = get_config_value("strategy_params", DEFAULT_STRATEGY_PARAMS, db_path=db_path)
+
+    evaluations: List[Dict[str, Any]] = []
+    for s in stocks:
+        if s.get("is_disposition"):
+            continue
+        bars = all_bars_by_code.get(s["code"], [])
+        if len(bars) < 20:
+            continue
+        last = bars[-1]
+        if last["volume_lots"] < params["min_volume_lots"] or last["turnover_ntd"] < params["min_turnover_ntd"]:
+            continue
+        ev = evaluate_stock_full(s, bars, analyst_weights=analyst_weights, thermo_weights=thermo_weights)
+        evaluations.append(ev)
+
+    # Close report highlights intraday price-volume & chart momentum immediately after 13:30 close
+    dt_sorted = sorted(
+        evaluations,
+        key=lambda e: (
+            e["analysts"]["price_volume"]["score"] * 0.40
+            + e["analysts"]["chart"]["score"] * 0.30
+            + e["total_score"] * 0.30
+        ),
+        reverse=True,
+    )
+    per_tier = int(params.get("max_day_trade_picks", 5))
+    dt_under_200 = [e for e in dt_sorted if float(e["close"]) < 200.0][:per_tier]
+    dt_over_200 = [e for e in dt_sorted if float(e["close"]) >= 200.0][:per_tier]
+    day_trade_picks = [
+        build_price_plan(e, "day_trade", thermo, params=params)
+        for e in (dt_under_200 + dt_over_200)
+    ]
+    for item in day_trade_picks:
+        item["morning_note"] = "🔔 收盤初版快訊（三大法人將於 15:30 公布、融資 20:30 公布，21:00 晚報將完成最終籌碼定案）"
+
+    swing_sorted = sorted(
+        evaluations,
+        key=lambda e: (
+            e["total_score"] * 0.60
+            + e["analysts"]["chart"]["score"] * 0.25
+            + e["analysts"]["news"]["score"] * 0.15
+        ),
+        reverse=True,
+    )
+    max_sw = int(params.get("max_swing_picks", 5))
+    swing_picks = [
+        build_price_plan(e, "swing", thermo, params=params)
+        for e in swing_sorted[:max_sw]
+    ]
+    for item in swing_picks:
+        item["morning_note"] = "🔔 收盤初版快訊（21:00 晚報將補齊最新三大法人與融資籌碼）"
+
+    market_summary = (
+        f"【14:00 收盤報】加權指數收 {thermo['taiex_close']:,.2f}（{thermo['taiex_change_pct']:+.2f}%），"
+        f"成交值 {thermo['turnover_billion']:.0f} 億元。初版市場溫度計 {thermo['score']:.1f}°（{thermo['zone']}），"
+        f"三大法人與最新融資將於 21:00 晚報完成最終定案。"
+    )
+    if live_note:
+        market_summary += f" [{live_note}]"
+
+    now_str = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    conn = get_connection(db_path)
+    conn.execute(
+        """
+        INSERT OR REPLACE INTO daily_reports (
+            trade_date, session, generated_at, data_mode, thermometer_json,
+            market_summary, global_context_json, day_trade_picks_json,
+            swing_picks_json, risk_guidance
+        ) VALUES (?, 'close', ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            trade_date, now_str, actual_mode,
+            json.dumps(thermo, ensure_ascii=False),
+            market_summary,
+            json.dumps({}, ensure_ascii=False),
+            json.dumps(day_trade_picks, ensure_ascii=False),
+            json.dumps(swing_picks, ensure_ascii=False),
+            thermo["guidance"],
+        ),
+    )
+    conn.commit()
+    conn.close()
+
+    email_sent, email_msg = False, ""
+    if mode == "live":
+        full_rep = get_report(trade_date, session="close", db_path=db_path)
+        if full_rep:
+            email_sent, email_msg, _ = save_and_maybe_send_report_email(full_rep)
+
+    return {
+        "trade_date": trade_date,
+        "session": "close",
+        "thermometer_score": thermo["score"],
+        "day_trade_count": len(day_trade_picks),
+        "swing_count": len(swing_picks),
+        "mode": actual_mode,
+        "email_sent": email_sent,
+        "email_status": email_msg,
+    }
+
+
 def run_evening_report(
     trade_date: Optional[str] = None,
     mode: str = "demo",

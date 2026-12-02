@@ -4,7 +4,7 @@ import argparse
 import json
 
 from .backtester import run_historical_backtest
-from .pipeline import bootstrap_system, run_evening_report, run_midnight_report, run_morning_report
+from .pipeline import bootstrap_system, run_close_report, run_evening_report, run_midnight_report, run_morning_report
 
 
 def main() -> None:
@@ -14,7 +14,11 @@ def main() -> None:
     p_init = sub.add_parser("init", help="初始化資料庫、產出近7日報告並執行回歸測試")
     p_init.add_argument("--mode", choices=["demo", "live"], default="demo")
 
-    p_ev = sub.add_parser("run-evening", help="執行 20:00 晚報管線")
+    p_cl = sub.add_parser("run-close", help="執行 14:00 收盤報管線")
+    p_cl.add_argument("--date", default=None)
+    p_cl.add_argument("--mode", choices=["demo", "live"], default="demo")
+
+    p_ev = sub.add_parser("run-evening", help="執行 21:00 晚報管線")
     p_ev.add_argument("--date", default=None)
     p_ev.add_argument("--mode", choices=["demo", "live"], default="demo")
 
@@ -32,6 +36,8 @@ def main() -> None:
     args = parser.parse_args()
     if args.command == "init":
         res = bootstrap_system(mode=args.mode)
+    elif args.command == "run-close":
+        res = run_close_report(trade_date=args.date, mode=args.mode)
     elif args.command == "run-evening":
         res = run_evening_report(trade_date=args.date, mode=args.mode)
     elif args.command == "run-midnight":

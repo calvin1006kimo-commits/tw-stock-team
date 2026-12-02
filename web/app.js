@@ -5,6 +5,8 @@ function getDefaultSessionByTime(latestDateMeta) {
   let preferred = "morning";
   if (twHour >= 21) {
     preferred = "evening";
+  } else if (twHour >= 14) {
+    preferred = "close";
   } else if (twHour < 6) {
     preferred = "midnight";
   } else {
@@ -14,13 +16,16 @@ function getDefaultSessionByTime(latestDateMeta) {
   // Fallback gracefully if the preferred session isn't generated yet for the latest date
   if (latestDateMeta) {
     const has = {
+      close: Boolean(latestDateMeta.has_close),
       evening: Boolean(latestDateMeta.has_evening),
       midnight: Boolean(latestDateMeta.has_midnight),
       morning: Boolean(latestDateMeta.has_morning),
     };
     if (!has[preferred]) {
+      if (preferred === "close" && has.morning) return "morning";
       if (preferred === "morning" && has.midnight) return "midnight";
       if (has.evening) return "evening";
+      if (has.close) return "close";
     }
   }
   return preferred;
@@ -271,6 +276,9 @@ function renderOverview(data) {
   } else if (rep.session === "midnight") {
     pill.textContent = "🛌 00:00 睡前報";
     pill.className = "pill pill-midnight";
+  } else if (rep.session === "close") {
+    pill.textContent = "🔔 14:00 收盤報";
+    pill.className = "pill pill-close";
   } else {
     pill.textContent = "🌙 21:00 晚報";
     pill.className = "pill pill-evening";
@@ -1021,6 +1029,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     state.session = s;
     document.querySelectorAll(".session-btn").forEach((b) => b.classList.toggle("active", b.dataset.session === s));
   };
+
+  document.getElementById("btn-run-close").addEventListener("click", async (e) => {
+    e.target.disabled = true;
+    showToast("正在產出 14:00 收盤報...");
+    await apiPost("/api/run/close", { date: state.date, mode: "demo" });
+    setActiveSession("close");
+    await loadDates();
+    await loadOverview();
+    showToast("14:00 收盤報已更新！");
+    e.target.disabled = false;
+  });
 
   document.getElementById("btn-run-evening").addEventListener("click", async (e) => {
     e.target.disabled = true;

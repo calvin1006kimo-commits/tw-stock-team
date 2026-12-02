@@ -44,7 +44,7 @@ def export_static_site() -> dict[str, Any]:
 
     # 2. Overview snapshots for every date & session + latest shortcuts
     overview_count = 0
-    for s in ("evening", "midnight", "morning"):
+    for s in ("close", "evening", "midnight", "morning"):
         latest = server._get_overview_payload(None, s)
         if "error" not in latest:
             _write_json(API_DIR / f"overview_latest_{s}.json", latest)

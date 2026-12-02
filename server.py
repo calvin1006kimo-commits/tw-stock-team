@@ -28,7 +28,7 @@ from engine.db import (
     set_config_value,
 )
 from engine.indicators import compute_bar_indicators
-from engine.pipeline import bootstrap_system, run_evening_report, run_midnight_report, run_morning_report
+from engine.pipeline import bootstrap_system, run_close_report, run_evening_report, run_midnight_report, run_morning_report
 
 WEB_DIR = PROJECT_ROOT / "web"
 
@@ -42,7 +42,7 @@ def _ensure_bootstrapped() -> None:
 
 def _get_overview_payload(trade_date: str | None, session: str) -> Dict[str, Any]:
     report = get_report(trade_date, session=session, db_path=DB_PATH)
-    if not report and session in ("morning", "midnight"):
+    if not report and session in ("close", "morning", "midnight"):
         report = get_report(trade_date, session="evening", db_path=DB_PATH)
     if not report:
         return {"error": "尚無報告資料"}
@@ -355,6 +355,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         body = self._read_json_body()
+
+        if path == "/api/run/close":
+            mode = body.get("mode", "demo")
+            date_arg = body.get("date")
+            res = run_close_report(trade_date=date_arg, mode=mode, db_path=DB_PATH)
+            self._send_json({"ok": True, "result": res})
+            return
 
         if path == "/api/run/evening":
             mode = body.get("mode", "demo")

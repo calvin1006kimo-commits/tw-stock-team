@@ -6,12 +6,9 @@
   <string>com.twstockteam.evening</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/usr/bin/python3</string>
-    <string>-m</string>
-    <string>engine.cli</string>
-    <string>run-evening</string>
-    <string>--mode</string>
-    <string>live</string>
+    <string>/bin/bash</string>
+    <string>/Users/calvinsu/.gemini/antigravity/scratch/tw-stock-team/schedules/run_and_publish.sh</string>
+    <string>evening</string>
   </array>
   <key>WorkingDirectory</key>
   <string>/Users/calvinsu/.gemini/antigravity/scratch/tw-stock-team</string>

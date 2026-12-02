@@ -96,6 +96,7 @@ def render_report_email(report: Dict[str, Any]) -> Tuple[str, str]:
     zone = thermo.get("zone", "")
 
     session_title = {
+        "close": "🔔 14:00 收盤報",
         "evening": "🌙 21:00 晚報",
         "midnight": "🛌 00:00 睡前報",
         "morning": "☀️ 06:00 早報",

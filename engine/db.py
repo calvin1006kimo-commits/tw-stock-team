@@ -187,6 +187,7 @@ def list_report_dates(db_path: Path = DB_PATH) -> List[Dict[str, Any]]:
     rows = conn.execute(
         """
         SELECT trade_date,
+               MAX(CASE WHEN session = 'close' THEN 1 ELSE 0 END) AS has_close,
                MAX(CASE WHEN session = 'evening' THEN 1 ELSE 0 END) AS has_evening,
                MAX(CASE WHEN session = 'midnight' THEN 1 ELSE 0 END) AS has_midnight,
                MAX(CASE WHEN session = 'morning' THEN 1 ELSE 0 END) AS has_morning

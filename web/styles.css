@@ -150,6 +150,7 @@ body {
   display: inline-flex; align-items: center; padding: 3px 10px;
   border-radius: 999px; font-size: 12px; font-weight: 700;
 }
+.pill-close { background: rgba(20, 184, 166, 0.2); color: #5eead4; }
 .pill-evening { background: rgba(99, 102, 241, 0.2); color: #a5b4fc; }
 .pill-midnight { background: rgba(168, 85, 247, 0.22); color: #d8b4fe; }
 .pill-morning { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }

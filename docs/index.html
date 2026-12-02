@@ -18,6 +18,7 @@
 
     <div class="controls">
       <div class="session-toggle" role="group" aria-label="報告時段切換">
+        <button id="btn-close" class="session-btn" data-session="close">🔔 14:00 收盤報</button>
         <button id="btn-evening" class="session-btn active" data-session="evening">🌙 21:00 晚報</button>
         <button id="btn-midnight" class="session-btn" data-session="midnight">🛌 00:00 睡前報</button>
         <button id="btn-morning" class="session-btn" data-session="morning">☀️ 06:00 早報</button>
@@ -32,7 +33,8 @@
       <select id="date-select" class="date-select" aria-label="選擇交易日期"></select>
 
       <div class="action-group">
-        <button id="btn-run-evening" class="action-btn" title="重新產出 20:00 晚報">重跑晚報</button>
+        <button id="btn-run-close" class="action-btn" title="重新產出 14:00 收盤報">收盤快報</button>
+        <button id="btn-run-evening" class="action-btn" title="重新產出 21:00 晚報">重跑晚報</button>
         <button id="btn-run-midnight" class="action-btn" title="重新產出 00:00 睡前報">睡前快訊</button>
         <button id="btn-run-morning" class="action-btn" title="重新執行 06:00 早報校準">早報校準</button>
         <button id="btn-run-backtest" class="action-btn accent" title="執行回歸測試員歷史驗證">跑回歸測試</button>
@@ -385,7 +387,7 @@
   </div>
 
   <footer class="footer">
-    <span>臺股 AI 投資團隊 v1.0｜每日 21:00 晚報・00:00 睡前報・06:00 早報・自動化回歸測試</span>
+    <span>臺股 AI 投資團隊 v1.0｜每日 14:00 收盤報・21:00 晚報・00:00 睡前報・06:00 早報・自動化回歸測試</span>
     <span>⚠️ 本系統僅供投資研究與紀律輔助，不構成投資建議，交易風險請自行控管。</span>
   </footer>
 
