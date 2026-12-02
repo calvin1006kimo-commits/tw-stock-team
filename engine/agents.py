@@ -30,9 +30,13 @@ def _inst_streak(bars: List[Dict[str, Any]]) -> int:
 def analyze_chips(bars: List[Dict[str, Any]]) -> Dict[str, Any]:
     """1. 籌碼分析師 (Chip Analyst): 0-100 sub-score + multi-day inflow/outflow trend analysis."""
     last = bars[-1]
-    recent3 = bars[-3:]
-    recent5 = bars[-5:]
-    prior5 = bars[-10:-5] if len(bars) >= 10 else bars[:-5]
+    chip_pending = str(last.get("broker_top_buyer", "")) == "今日籌碼待15:30公布"
+    eff_bars = bars[:-1] if (chip_pending and len(bars) > 5) else bars
+    eff_last = eff_bars[-1]
+
+    recent3 = eff_bars[-3:]
+    recent5 = eff_bars[-5:]
+    prior5 = eff_bars[-10:-5] if len(eff_bars) >= 10 else eff_bars[:-5]
 
     f5 = sum(b["foreign_net_lots"] for b in recent5)
     t5 = sum(b["trust_net_lots"] for b in recent5)
@@ -44,8 +48,8 @@ def analyze_chips(bars: List[Dict[str, Any]]) -> Dict[str, Any]:
 
     avg_vol = max(sum(b["volume_lots"] for b in recent5) / len(recent5), 1.0)
     inst_ratio = net5 / (avg_vol * 5.0)
-    streak = _inst_streak(bars)
-    dt_ratio = float(last.get("broker_daytrade_ratio", 0.15))
+    streak = _inst_streak(eff_bars)
+    dt_ratio = float(eff_last.get("broker_daytrade_ratio", 0.15))
 
     score = 50.0
     score += max(-22.0, min(26.0, inst_ratio * 220.0))
@@ -94,7 +98,9 @@ def analyze_chips(bars: List[Dict[str, Any]]) -> Dict[str, Any]:
         reasons.append(f"近3日法人 {net3:+,.0f} 張、近5日 {net5:+,.0f} 張（外資 {f5:+,.0f} / 投信 {t5:+,.0f}）")
 
     reasons.append(f"近5日融資變化 {margin5:+,.0f} 張，趨勢判定：{'、'.join(trend_tags)}")
-    reasons.append(f"當沖佔比 {dt_ratio*100:.1f}%（資料：{last.get('broker_top_buyer', '三大法人')}）")
+    if chip_pending:
+        reasons.insert(0, "⏳ 今日三大法人尚未公布（15:30後更新），以下沿用截至前一交易日之實盤籌碼")
+    reasons.append(f"當沖佔比 {dt_ratio*100:.1f}%（資料：{eff_last.get('broker_top_buyer', '三大法人')}）")
 
     return {
         "agent": "籌碼分析師",

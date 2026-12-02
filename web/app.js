@@ -849,6 +849,15 @@ function drawChipChart(bars, canvasId = "chip-canvas") {
   slice.forEach((b, i) => {
     const v = nets[i];
     const cx = pad.l + i * step + step / 2;
+    ctx.font = "10.5px sans-serif";
+    ctx.textAlign = "center";
+    if (b.chip_pending) {
+      ctx.fillStyle = "#64748b";
+      ctx.fillText("待公布", cx, midY - 4);
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(b.date.slice(5), cx, h - 5);
+      return;
+    }
     const bh = (Math.abs(v) / maxAbs) * halfH;
     ctx.fillStyle = v >= 0 ? "#ef4444" : "#22c55e";
     if (v >= 0) {
@@ -857,8 +866,6 @@ function drawChipChart(bars, canvasId = "chip-canvas") {
       ctx.fillRect(cx - bw / 2, midY, bw, Math.max(2, bh));
     }
     ctx.fillStyle = "#94a3b8";
-    ctx.font = "10.5px sans-serif";
-    ctx.textAlign = "center";
     ctx.fillText(b.date.slice(5), cx, h - 5);
     const lbl = v >= 0 ? `+${Math.round(v)}` : `${Math.round(v)}`;
     ctx.fillStyle = v >= 0 ? "#fca5a5" : "#86efac";

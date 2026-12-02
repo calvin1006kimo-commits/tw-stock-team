@@ -185,6 +185,7 @@ def _get_stock_payload(query: str, trade_date: str | None) -> Dict[str, Any]:
                 "trust_net_lots": b["trust_net_lots"],
                 "dealer_net_lots": b["dealer_net_lots"],
                 "margin_change_lots": b["margin_change_lots"],
+                "chip_pending": str(b.get("broker_top_buyer", "")) == "今日籌碼待15:30公布",
                 "ma5": ind["ma5"][idx],
                 "ma10": ind["ma10"][idx],
                 "ma20": ind["ma20"][idx],

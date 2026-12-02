@@ -615,11 +615,17 @@ def sync_live_market_data(db_path: Path = DB_PATH, clear_existing: bool = False)
                 t_lots = round(c_day.get("trust", 0.0), 0)
                 d_lots = round(c_day.get("dealer", 0.0), 0)
                 broker_label = "實盤多日籌碼(FinMind)"
-            elif t86 and (b["trade_date"] == t86["trade_date"] or i == len(bars) - 1):
+            elif t86 and b["trade_date"] == t86["trade_date"]:
                 f_lots = t86["foreign_net_lots"]
                 t_lots = t86["trust_net_lots"]
                 d_lots = t86["dealer_net_lots"]
                 broker_label = "三大法人實盤(TWSE T86)"
+            elif i == len(bars) - 1:
+                # Today's institutional data is not published yet (before 15:30) — never copy yesterday!
+                f_lots = 0.0
+                t_lots = 0.0
+                d_lots = 0.0
+                broker_label = "今日籌碼待15:30公布"
             else:
                 f_lots = round(vol * 0.14 * chg * 18.0, 0)
                 t_lots = round(vol * 0.04 * chg * 14.0, 0)
@@ -629,6 +635,9 @@ def sync_live_market_data(db_path: Path = DB_PATH, clear_existing: bool = False)
             if c_day.get("has_margin"):
                 margin_lots = c_day.get("margin_chg", 0.0)
                 short_lots = c_day.get("short_chg", 0.0)
+            elif i == len(bars) - 1 and broker_label == "今日籌碼待15:30公布":
+                margin_lots = 0.0
+                short_lots = 0.0
             else:
                 margin_lots = round(vol * 0.03 * chg * 10.0, 0)
                 short_lots = round(vol * 0.01 * (-chg) * 8.0, 0)
