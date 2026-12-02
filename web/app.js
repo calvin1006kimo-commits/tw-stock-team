@@ -720,8 +720,8 @@ async function runDiagnoseInTab(query) {
   const advice = data.advice;
 
   document.getElementById("diag-title").textContent = `${ev.code} ${ev.name}（${ev.sector}）`;
-  document.getElementById("diag-subtitle").textContent =
-    `收盤 ${ev.close}（${fmtSigned(ev.change_pct)}）｜ 綜合評分 ${ev.total_score} 分 ｜ 個股人氣溫度 ${ev.stock_thermometer.emoji} ${ev.stock_thermometer.score}°`;
+  document.getElementById("diag-subtitle").innerHTML =
+    `收盤 <strong class="${clsSign(ev.change_pct)}">${ev.close}（${fmtSigned(ev.change_pct)}）</strong>｜ 綜合評分 <strong>${ev.total_score}</strong> 分 ｜ 個股人氣溫度 ${ev.stock_thermometer.emoji} ${ev.stock_thermometer.score}°`;
 
   const badgeEl = document.getElementById("diag-rating-badge");
   badgeEl.textContent = advice ? advice.rating : "--";
@@ -777,8 +777,8 @@ async function openStockModal(code) {
   const ev = data.evaluation;
   const plan = data.day_trade_plan;
   document.getElementById("modal-title").textContent = `${ev.code} ${ev.name}（${ev.sector}）`;
-  document.getElementById("modal-subtitle").textContent =
-    `收盤 ${ev.close}（${fmtSigned(ev.change_pct)}）｜ 綜合評分 ${ev.total_score} 分 ｜ 個股人氣溫度 ${ev.stock_thermometer.emoji} ${ev.stock_thermometer.score}°`;
+  document.getElementById("modal-subtitle").innerHTML =
+    `收盤 <strong class="${clsSign(ev.change_pct)}">${ev.close}（${fmtSigned(ev.change_pct)}）</strong>｜ 綜合評分 <strong>${ev.total_score}</strong> 分 ｜ 個股人氣溫度 ${ev.stock_thermometer.emoji} ${ev.stock_thermometer.score}°`;
   document.getElementById("modal-advice-box").innerHTML = renderAdviceHtml(data.advice);
 
   document.getElementById("modal-price-strip").innerHTML = `
