@@ -1,3 +1,31 @@
+function getDefaultSessionByTime(latestDateMeta) {
+  // Compute current hour in Asia/Taipei (UTC+8) regardless of browser timezone
+  const now = new Date();
+  const twHour = (now.getUTCHours() + 8) % 24;
+  let preferred = "morning";
+  if (twHour >= 21) {
+    preferred = "evening";
+  } else if (twHour < 6) {
+    preferred = "midnight";
+  } else {
+    preferred = "morning";
+  }
+
+  // Fallback gracefully if the preferred session isn't generated yet for the latest date
+  if (latestDateMeta) {
+    const has = {
+      evening: Boolean(latestDateMeta.has_evening),
+      midnight: Boolean(latestDateMeta.has_midnight),
+      morning: Boolean(latestDateMeta.has_morning),
+    };
+    if (!has[preferred]) {
+      if (preferred === "morning" && has.midnight) return "midnight";
+      if (has.evening) return "evening";
+    }
+  }
+  return preferred;
+}
+
 const state = {
   session: "evening",
   date: null,
@@ -1084,6 +1112,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("modal-close-bg").addEventListener("click", closeModal);
 
   await loadDates();
+  // Auto-select session based on current Taiwan time (06:00-20:59 morning, 21:00-23:59 evening, 00:00-05:59 midnight)
+  const autoSess = getDefaultSessionByTime(state.dates[0]);
+  setActiveSession(autoSess);
   await loadOverview();
   await loadBacktest();
 });
