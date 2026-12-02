@@ -1,3 +1,19 @@
+const SESSION_LABELS = {
+  close: "🔔 14:30 收盤報",
+  evening: "🌙 21:00 晚報",
+  midnight: "🛌 00:00 睡前報",
+  morning: "☀️ 06:00 早報",
+};
+
+function getLatestAvailableSession(dateMeta) {
+  if (!dateMeta) return "evening";
+  if (dateMeta.has_morning) return "morning";
+  if (dateMeta.has_midnight) return "midnight";
+  if (dateMeta.has_evening) return "evening";
+  if (dateMeta.has_close) return "close";
+  return "evening";
+}
+
 function getDefaultSessionByTime(latestDateMeta) {
   // Compute current hour in Asia/Taipei (UTC+8) regardless of browser timezone
   const now = new Date();
@@ -1018,11 +1034,25 @@ document.addEventListener("DOMContentLoaded", async () => {
     btn.addEventListener("click", () => switchTab(btn.dataset.jump));
   });
 
-  // Session switch
+  // Session switch with check for ungenerated session
+  const setActiveSession = (s) => {
+    state.session = s;
+    document.querySelectorAll(".session-btn").forEach((b) => b.classList.toggle("active", b.dataset.session === s));
+  };
+
   document.querySelectorAll(".session-btn").forEach((btn) => {
     btn.addEventListener("click", async () => {
-      state.session = btn.dataset.session;
-      document.querySelectorAll(".session-btn").forEach((b) => b.classList.toggle("active", b === btn));
+      const targetSess = btn.dataset.session;
+      const dateMeta = (state.dates || []).find((d) => d.trade_date === state.date);
+      const hasKey = `has_${targetSess}`;
+      if (dateMeta && !dateMeta[hasKey]) {
+        const fallbackSess = getLatestAvailableSession(dateMeta);
+        showToast(`⏳ ${state.date} 的「${SESSION_LABELS[targetSess] || targetSess}」尚未產出，已自動切回最新報告（${SESSION_LABELS[fallbackSess] || fallbackSess}）！`);
+        setActiveSession(fallbackSess);
+        await loadOverview();
+        return;
+      }
+      setActiveSession(targetSess);
       await loadOverview();
     });
   });
@@ -1030,14 +1060,16 @@ document.addEventListener("DOMContentLoaded", async () => {
   // Date selector
   document.getElementById("date-select").addEventListener("change", async (e) => {
     state.date = e.target.value;
+    const dateMeta = (state.dates || []).find((d) => d.trade_date === state.date);
+    if (dateMeta && !dateMeta[`has_${state.session}`]) {
+      const fallbackSess = getLatestAvailableSession(dateMeta);
+      showToast(`⏳ ${state.date} 尚無「${SESSION_LABELS[state.session]}」，已自動切回「${SESSION_LABELS[fallbackSess]}」`);
+      setActiveSession(fallbackSess);
+    }
     await loadOverview();
   });
 
   // Action buttons
-  const setActiveSession = (s) => {
-    state.session = s;
-    document.querySelectorAll(".session-btn").forEach((b) => b.classList.toggle("active", b.dataset.session === s));
-  };
 
   document.getElementById("btn-run-close").addEventListener("click", async (e) => {
     e.target.disabled = true;
