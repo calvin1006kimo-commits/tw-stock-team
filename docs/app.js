@@ -1071,6 +1071,44 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // Action buttons
 
+async function triggerLiveSync(force = false) {
+  if (state.staticMode) {
+    if (force) showToast("目前為 GitHub Pages 靜態版，請於本機版使用即時同步或等排程自動更新。");
+    return;
+  }
+  const btn = document.getElementById("btn-sync-live");
+  if (btn && force) btn.disabled = true;
+  const startRes = await apiPost("/api/sync-live", { force });
+  if (!startRes || (!startRes.started && !startRes.running)) {
+    if (btn && force) btn.disabled = false;
+    return;
+  }
+  showToast("🔄 背景正在同步最新證交所行情與三大法人籌碼...");
+  const initialVer = (await apiGet("/api/sync-status")).version || 0;
+
+  const poll = setInterval(async () => {
+    try {
+      const st = await apiGet("/api/sync-status");
+      if (!st.running) {
+        clearInterval(poll);
+        if (btn) btn.disabled = false;
+        if (st.version > initialVer || force) {
+          state.date = null;
+          await loadDates();
+          await loadOverview();
+          if (state.rankings && state.rankings.length > 0) await loadRankings();
+          showToast(`✅ 資料已自動更新完成（${st.last_sync_at || "剛剛"}）！`);
+        }
+      }
+    } catch {
+      clearInterval(poll);
+      if (btn) btn.disabled = false;
+    }
+  }, 2500);
+}
+
+  document.getElementById("btn-sync-live").addEventListener("click", () => triggerLiveSync(true));
+
   document.getElementById("btn-run-close").addEventListener("click", async (e) => {
     e.target.disabled = true;
     showToast("正在產出 14:00 收盤報...");
@@ -1172,9 +1210,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("modal-close-bg").addEventListener("click", closeModal);
 
   await loadDates();
-  // Auto-select session based on current Taiwan time (06:00-20:59 morning, 21:00-23:59 evening, 00:00-05:59 midnight)
+  // Auto-select session based on current Taiwan time (06:00-14:29 morning, 14:30-20:59 close, 21:00-23:59 evening, 00:00-05:59 midnight)
   const autoSess = getDefaultSessionByTime(state.dates[0]);
   setActiveSession(autoSess);
   await loadOverview();
   await loadBacktest();
+  // Automatically check & sync fresh live data in background when opening the webpage
+  triggerLiveSync(false);
 });

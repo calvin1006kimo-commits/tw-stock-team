@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import mimetypes
 import re
+import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict
@@ -11,7 +14,7 @@ from urllib.parse import parse_qs, urlparse
 
 from engine.agents import build_price_plan, evaluate_stock_full, generate_stock_advice
 from engine.backtester import run_historical_backtest
-from engine.data_sources import fetch_and_cache_single_stock
+from engine.data_sources import fetch_and_cache_single_stock, sync_live_market_data
 from engine.config import (
     DB_PATH,
     DEFAULT_ANALYST_WEIGHTS,
@@ -31,6 +34,82 @@ from engine.indicators import compute_bar_indicators
 from engine.pipeline import bootstrap_system, run_close_report, run_evening_report, run_midnight_report, run_morning_report
 
 WEB_DIR = PROJECT_ROOT / "web"
+
+_SYNC_LOCK = threading.Lock()
+_SYNC_STATE: Dict[str, Any] = {
+    "running": False,
+    "last_sync_ts": 0.0,
+    "last_sync_at": "",
+    "last_message": "",
+    "version": 0,
+}
+
+
+def _needs_auto_sync() -> bool:
+    """Return True if >15 min since last sync OR past 15:35 TST while today's chips are still pending."""
+    now = time.time()
+    if now - float(_SYNC_STATE["last_sync_ts"]) > 900:
+        return True
+    tw_now = dt.datetime.now(dt.timezone(dt.timedelta(hours=8)))
+    if tw_now.weekday() < 5 and (tw_now.hour > 15 or (tw_now.hour == 15 and tw_now.minute >= 35)):
+        conn = get_connection(DB_PATH)
+        row = conn.execute(
+            "SELECT COUNT(*) AS c FROM daily_bars WHERE trade_date = ? AND broker_top_buyer = '今日籌碼待15:30公布'",
+            (tw_now.date().isoformat(),),
+        ).fetchone()
+        conn.close()
+        if row and row["c"] > 0:
+            return True
+    return False
+
+
+def _run_background_sync(force: bool = False) -> Dict[str, Any]:
+    with _SYNC_LOCK:
+        if _SYNC_STATE["running"]:
+            return {"started": False, "running": True, "message": "背景正在同步最新行情中..."}
+        if not force and not _needs_auto_sync():
+            return {"started": False, "running": False, "message": "資料已是最新", "version": _SYNC_STATE["version"]}
+        _SYNC_STATE["running"] = True
+
+    def _worker() -> None:
+        try:
+            ok, msg, latest = sync_live_market_data(db_path=DB_PATH, clear_existing=False)
+            if ok and latest:
+                tw_now = dt.datetime.now(dt.timezone(dt.timedelta(hours=8)))
+                tw_mins = tw_now.hour * 60 + tw_now.minute
+                if tw_mins >= 21 * 60:
+                    run_evening_report(trade_date=latest, mode="demo", db_path=DB_PATH)
+                    sess = "evening"
+                elif tw_mins >= 14 * 60 + 30:
+                    run_close_report(trade_date=latest, mode="demo", db_path=DB_PATH)
+                    sess = "close"
+                elif tw_mins < 6 * 60:
+                    run_midnight_report(trade_date=latest, mode="demo", db_path=DB_PATH)
+                    sess = "midnight"
+                else:
+                    run_close_report(trade_date=latest, mode="demo", db_path=DB_PATH)
+                    sess = "close"
+                conn = get_connection(DB_PATH)
+                conn.execute(
+                    "UPDATE daily_reports SET data_mode = 'live' WHERE trade_date = ? AND session = ?",
+                    (latest, sess),
+                )
+                conn.commit()
+                conn.close()
+            with _SYNC_LOCK:
+                _SYNC_STATE["last_sync_ts"] = time.time()
+                _SYNC_STATE["last_sync_at"] = dt.datetime.now().strftime("%H:%M:%S")
+                _SYNC_STATE["last_message"] = msg
+                _SYNC_STATE["version"] += 1
+        except Exception as exc:
+            with _SYNC_LOCK:
+                _SYNC_STATE["last_message"] = f"同步失敗：{exc}"
+        finally:
+            with _SYNC_LOCK:
+                _SYNC_STATE["running"] = False
+
+    threading.Thread(target=_worker, daemon=True).start()
+    return {"started": True, "running": True, "message": "已開始在背景抓取最新臺股行情與籌碼..."}
 
 
 def _ensure_bootstrapped() -> None:
@@ -301,6 +380,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
         path = parsed.path
         qs = parse_qs(parsed.query)
 
+        if path == "/api/sync-status":
+            self._send_json(dict(_SYNC_STATE))
+            return
+
         if path == "/api/dates":
             self._send_json({"dates": list_report_dates(DB_PATH)})
             return
@@ -356,6 +439,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
         body = self._read_json_body()
+
+        if path == "/api/sync-live":
+            force = bool(body.get("force", False))
+            self._send_json(_run_background_sync(force=force))
+            return
 
         if path == "/api/run/close":
             mode = body.get("mode", "demo")
