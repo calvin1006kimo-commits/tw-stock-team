@@ -108,6 +108,63 @@ def _roc_to_iso(roc_str: str) -> Optional[str]:
     return None
 
 
+def _fetch_twse_mis_realtime(codes: List[str]) -> Tuple[Optional[Dict[str, Any]], Dict[str, Dict[str, Any]]]:
+    """Fetch today's real-time/just-closed OHLCV from TWSE MIS API (supports TSE & OTC + TAIEX)."""
+    ex_items = ["tse_t00.tw"]
+    for c in codes:
+        ex_items.append(f"tse_{c}.tw")
+        ex_items.append(f"otc_{c}.tw")
+
+    taiex_rt: Optional[Dict[str, Any]] = None
+    stocks_rt: Dict[str, Dict[str, Any]] = {}
+
+    # Batch in chunks of 40 symbols to keep URL compact
+    for start in range(0, len(ex_items), 40):
+        chunk = "|".join(ex_items[start : start + 40])
+        url = f"https://mis.twse.com.tw/stock/api/getStockInfo.jsp?ex_ch={urllib.parse.quote(chunk, safe='|_.')}&json=1&delay=0"
+        try:
+            data = _fetch_json(url, timeout=10)
+        except Exception:
+            continue
+        for m in data.get("msgArray", []):
+            c = str(m.get("c", "")).strip()
+            d_raw = str(m.get("d", "")).strip()
+            if not c or len(d_raw) != 8 or not d_raw.isdigit():
+                continue
+            d_iso = f"{d_raw[:4]}-{d_raw[4:6]}-{d_raw[6:8]}"
+            z = _parse_tw_num(m.get("z"))
+            y = _parse_tw_num(m.get("y"))
+            o = _parse_tw_num(m.get("o")) or z or y
+            h = _parse_tw_num(m.get("h")) or max(o, z or y)
+            l = _parse_tw_num(m.get("l")) or min(o, z or y)
+            close_p = z if z > 0 else y
+            if close_p <= 0:
+                continue
+            vol_lots = _parse_tw_num(m.get("v"))
+            if c == "t00":
+                taiex_rt = {
+                    "trade_date": d_iso,
+                    "open": o,
+                    "high": h,
+                    "low": l,
+                    "close": close_p,
+                    "turnover_billion": 0.0,
+                }
+            elif vol_lots > 0 or close_p > 0:
+                # Prefer entry with non-zero volume when both tse_ and otc_ were queried
+                if c not in stocks_rt or vol_lots > stocks_rt[c]["volume_lots"]:
+                    stocks_rt[c] = {
+                        "trade_date": d_iso,
+                        "open": o,
+                        "high": max(h, o, close_p),
+                        "low": min(l, o, close_p) if l > 0 else min(o, close_p),
+                        "close": close_p,
+                        "volume_lots": round(vol_lots, 0),
+                        "turnover_ntd": round(vol_lots * 1000.0 * close_p, 0),
+                    }
+    return taiex_rt, stocks_rt
+
+
 def _fetch_twse_stock_day_all() -> Dict[str, Dict[str, Any]]:
     """Fetch official latest TWSE STOCK_DAY_ALL in a single call."""
     try:
@@ -376,8 +433,15 @@ def sync_live_market_data(db_path: Path = DB_PATH, clear_existing: bool = False)
     except Exception:
         pass
 
-    # Fetch real daily K-lines for all 20 stocks in universe
+    # Fetch real daily K-lines for all stocks in universe (+ TWSE MIS real-time for today!)
     twse_latest = _fetch_twse_stock_day_all()
+    taiex_rt, mis_stocks_rt = _fetch_twse_mis_realtime([str(s["code"]) for s in STOCK_UNIVERSE])
+    # Merge MIS real-time into twse_latest whenever MIS has a newer or matching date
+    for code, rt_row in mis_stocks_rt.items():
+        prev = twse_latest.get(code)
+        if not prev or rt_row["trade_date"] >= prev["trade_date"]:
+            twse_latest[code] = rt_row
+
     t86_map = _fetch_twse_institutional_latest()
     live_headlines = _fetch_live_headlines()
     live_news_score = score_headline_sentiment(live_headlines) if live_headlines else 54.0
@@ -432,6 +496,12 @@ def sync_live_market_data(db_path: Path = DB_PATH, clear_existing: bool = False)
         for r in taiex_raw
         if float(r.get("close", 0) or 0) > 0
     ]
+    if taiex_rt and taiex_bars:
+        if taiex_rt["trade_date"] > taiex_bars[-1]["trade_date"]:
+            taiex_bars.append(taiex_rt)
+        elif taiex_rt["trade_date"] == taiex_bars[-1]["trade_date"]:
+            taiex_bars[-1]["close"] = taiex_rt["close"]
+            taiex_bars[-1]["open"] = taiex_rt["open"]
     taiex_closes = [b["close"] for b in taiex_bars]
     taiex_rsis = rsi(taiex_closes, 14)
     thermo_weights = get_config_value("thermometer_weights", db_path=db_path)
