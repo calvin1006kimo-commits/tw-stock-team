@@ -24,24 +24,43 @@ from .data_sources import (
     try_fetch_live_twse_latest,
 )
 from .db import get_config_value, get_connection, get_report, init_db
-from .mailer import save_and_maybe_send_report_email
+from .mailer import save_and_maybe_send_report_email, send_validator_alert_email
 from .thermometer import calibrate_morning_thermometer, get_zone_info
 from .validator import validate_report
 
 
-def _attach_validation(trade_date: str, session: str, db_path: Path = DB_PATH) -> Dict[str, Any]:
-    """Run 8. 資料驗證師 on the newly saved report and persist validation_json."""
+def _attach_validation(
+    trade_date: str,
+    session: str,
+    send_alert_on_fail: bool = False,
+    db_path: Path = DB_PATH,
+) -> Dict[str, Any]:
+    """Run 8. 資料驗證師 as a HARD QA GATEKEEPER: rollback & block publishing if FAIL."""
     rep = get_report(trade_date, session=session, db_path=db_path)
     if not rep:
-        return {}
+        return {"status": "FAIL", "blocked": True, "trust_score": 0, "summary": "找不到報表"}
     val = validate_report(rep, db_path=db_path)
     conn = get_connection(db_path)
+    if val.get("status") == "FAIL":
+        # HARD GATE: delete the broken report so the webpage NEVER publishes broken/empty data!
+        conn.execute(
+            "DELETE FROM daily_reports WHERE trade_date = ? AND session = ?",
+            (trade_date, session),
+        )
+        conn.commit()
+        conn.close()
+        val["blocked"] = True
+        if send_alert_on_fail:
+            send_validator_alert_email(trade_date, session, val)
+        return val
+
     conn.execute(
         "UPDATE daily_reports SET validation_json = ? WHERE trade_date = ? AND session = ?",
         (json.dumps(val, ensure_ascii=False), trade_date, session),
     )
     conn.commit()
     conn.close()
+    val["blocked"] = False
     return val
 
 
@@ -202,9 +221,11 @@ def run_close_report(
     conn.commit()
     conn.close()
 
-    val = _attach_validation(trade_date, "close", db_path=db_path)
+    val = _attach_validation(trade_date, "close", send_alert_on_fail=(mode == "live"), db_path=db_path)
     email_sent, email_msg = False, ""
-    if mode == "live":
+    if val.get("blocked"):
+        email_msg = "🚨 資料驗證師已攔截異常報表（已自動退件，不發佈、不寄送錯誤報告）"
+    elif mode == "live":
         full_rep = get_report(trade_date, session="close", db_path=db_path)
         if full_rep:
             email_sent, email_msg, _ = save_and_maybe_send_report_email(full_rep)
@@ -361,9 +382,11 @@ def run_evening_report(
     )
     conn.commit()
     conn.close()
-    val = _attach_validation(trade_date, "evening", db_path=db_path)
+    val = _attach_validation(trade_date, "evening", send_alert_on_fail=(mode == "live"), db_path=db_path)
     email_sent, email_msg = False, ""
-    if mode == "live":
+    if val.get("blocked"):
+        email_msg = "🚨 資料驗證師已攔截異常報表（已自動退件，不發佈、不寄送錯誤報告）"
+    elif mode == "live":
         full_rep = get_report(trade_date, session="evening", db_path=db_path)
         if full_rep:
             email_sent, email_msg, _ = save_and_maybe_send_report_email(full_rep)
@@ -477,9 +500,11 @@ def run_midnight_report(
     )
     conn.commit()
     conn.close()
-    val = _attach_validation(trade_date, "midnight", db_path=db_path)
+    val = _attach_validation(trade_date, "midnight", send_alert_on_fail=(mode == "live"), db_path=db_path)
     email_sent, email_msg = False, ""
-    if mode == "live":
+    if val.get("blocked"):
+        email_msg = "🚨 資料驗證師已攔截異常報表（已自動退件，不發佈、不寄送錯誤報告）"
+    elif mode == "live":
         full_rep = get_report(trade_date, session="midnight", db_path=db_path)
         if full_rep:
             email_sent, email_msg, _ = save_and_maybe_send_report_email(full_rep)
@@ -597,9 +622,11 @@ def run_morning_report(
     )
     conn.commit()
     conn.close()
-    val = _attach_validation(trade_date, "morning", db_path=db_path)
+    val = _attach_validation(trade_date, "morning", send_alert_on_fail=(mode == "live"), db_path=db_path)
     email_sent, email_msg = False, ""
-    if mode == "live":
+    if val.get("blocked"):
+        email_msg = "🚨 資料驗證師已攔截異常報表（已自動退件，不發佈、不寄送錯誤報告）"
+    elif mode == "live":
         full_rep = get_report(trade_date, session="morning", db_path=db_path)
         if full_rep:
             email_sent, email_msg, _ = save_and_maybe_send_report_email(full_rep)

@@ -196,3 +196,50 @@ def save_and_maybe_send_report_email(report: Dict[str, Any]) -> Tuple[bool, str,
         return True, f"已自動寄出信件至 {to_addr}", out_path
     except Exception as exc:
         return False, f"SMTP 寄信失敗（{exc}）", out_path
+
+
+def send_validator_alert_email(trade_date: str, session: str, validation: Dict[str, Any]) -> Tuple[bool, str]:
+    """Send an alert email when the Data Validator blocks a broken/empty report."""
+    smtp_user = _get_setting("GMAIL_SMTP_USER")
+    smtp_pass = _get_setting("GMAIL_SMTP_APP_PASSWORD")
+    to_addr = _get_setting("REPORT_EMAIL_TO", smtp_user)
+    if not smtp_user or not smtp_pass or not to_addr:
+        return False, "未設定 SMTP，僅記錄於本機日誌"
+
+    failed_items = "".join(
+        f"<li style='margin:4px 0;color:#b91c1c;'>❌ <strong>{c['name']}</strong>：{c['detail']}</li>"
+        for c in validation.get("checks", [])
+        if c.get("status") == "FAIL"
+    )
+    subject = f"【🚨 資料驗證師攔截警報】{trade_date} ({session}) 報表異常已自動退件"
+    html = f"""
+    <!DOCTYPE html>
+    <html lang="zh-Hant">
+    <body style="font-family:-apple-system,BlinkMacSystemFont,'PingFang TC',sans-serif;padding:18px;background:#fef2f2;color:#0f172a;">
+      <div style="max-width:680px;margin:0 auto;background:#ffffff;border:2px solid #ef4444;border-radius:12px;padding:20px;">
+        <h2 style="margin:0 0 8px;color:#b91c1c;">🚨 🕵️ 資料驗證師已自動攔截異常報表</h2>
+        <p style="margin:0 0 12px;font-size:14px;">
+          系統剛嘗試產出 <strong>{trade_date}（{session}）</strong> 報表，但驗證師偵測到以下嚴重問題，已<strong>強制退件刪除</strong>（網頁將維持上一份驗證通過的正常報表，不會顯示空白或錯誤資料）：
+        </p>
+        <ul style="padding-left:18px;font-size:13.5px;">{failed_items}</ul>
+        <p style="margin-top:14px;font-size:12.5px;color:#64748b;">
+          核驗時間：{validation.get('checked_at', '')}｜可信度：{validation.get('trust_score', 0)}/100
+        </p>
+      </div>
+    </body>
+    </html>
+    """
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = subject
+    msg["From"] = smtp_user
+    msg["To"] = to_addr
+    msg.attach(MIMEText(html, "html", "utf-8"))
+    try:
+        ca = "/etc/ssl/cert.pem" if os.path.exists("/etc/ssl/cert.pem") else None
+        ctx = ssl.create_default_context(cafile=ca) if ca else ssl.create_default_context()
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=15, context=ctx) as server:
+            server.login(smtp_user, smtp_pass)
+            server.sendmail(smtp_user, [to_addr], msg.as_string())
+        return True, f"已寄出驗證師攔截警報至 {to_addr}"
+    except Exception as exc:
+        return False, f"警報寄信失敗（{exc}）"

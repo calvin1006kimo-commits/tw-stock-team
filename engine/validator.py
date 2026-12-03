@@ -238,6 +238,30 @@ def validate_report(report: Dict[str, Any], db_path: Path = DB_PATH) -> Dict[str
             "detail": f"本報告為 {session} 時段，資料模式：{report.get('data_mode', 'live')}。",
         })
 
+    # 9. Render-ready completeness check (summary, guidance, required fields on every pick)
+    missing_fields: List[str] = []
+    if not str(report.get("market_summary", "")).strip():
+        missing_fields.append("market_summary")
+    if not str(report.get("risk_guidance", "")).strip():
+        missing_fields.append("risk_guidance")
+    for p in all_picks:
+        for req_k in ("code", "name", "close", "entry_low", "entry_high", "target_1", "stop_loss"):
+            if not p.get(req_k):
+                missing_fields.append(f"{p.get('code', '?')}.{req_k}")
+                break
+    if missing_fields or len(dt_picks) == 0 or len(sw_picks) == 0:
+        checks.append({
+            "name": "報表欄位與發佈完整性",
+            "status": "FAIL",
+            "detail": f"關鍵欄位缺漏或名單為空：{', '.join(missing_fields[:5]) or '推薦名單為空'}（將強制退件攔截）",
+        })
+    else:
+        checks.append({
+            "name": "報表欄位與發佈完整性",
+            "status": "PASS",
+            "detail": f"摘要、風控與全部 {len(all_picks)} 檔個股欄位齊全，符合發佈標準。",
+        })
+
     fail_cnt = sum(1 for c in checks if c["status"] == "FAIL")
     warn_cnt = sum(1 for c in checks if c["status"] == "WARN")
     pass_cnt = sum(1 for c in checks if c["status"] == "PASS")
