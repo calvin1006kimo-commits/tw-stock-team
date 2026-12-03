@@ -142,16 +142,17 @@ def _fetch_twse_mis_realtime(codes: List[str]) -> Tuple[Optional[Dict[str, Any]]
                 continue
             vol_lots = _parse_tw_num(m.get("v"))
             if c == "t00":
-                taiex_rt = {
-                    "trade_date": d_iso,
-                    "open": o,
-                    "high": h,
-                    "low": l,
-                    "close": close_p,
-                    "turnover_billion": 0.0,
-                }
-            elif vol_lots > 0 or close_p > 0:
-                # Prefer entry with non-zero volume when both tse_ and otc_ were queried
+                if z > 0:
+                    taiex_rt = {
+                        "trade_date": d_iso,
+                        "open": o,
+                        "high": h,
+                        "low": l,
+                        "close": close_p,
+                        "turnover_billion": 0.0,
+                    }
+            elif z > 0 and vol_lots > 0:
+                # Ignore pre-market zero-volume placeholders (before 09:00 open)
                 if c not in stocks_rt or vol_lots > stocks_rt[c]["volume_lots"]:
                     stocks_rt[c] = {
                         "trade_date": d_iso,
@@ -162,6 +163,9 @@ def _fetch_twse_mis_realtime(codes: List[str]) -> Tuple[Optional[Dict[str, Any]]
                         "volume_lots": round(vol_lots, 0),
                         "turnover_ntd": round(vol_lots * 1000.0 * close_p, 0),
                     }
+    # If fewer than 5 stocks actually traded (pre-market), drop taiex_rt as well
+    if len(stocks_rt) < 5:
+        taiex_rt = None
     return taiex_rt, stocks_rt
 
 

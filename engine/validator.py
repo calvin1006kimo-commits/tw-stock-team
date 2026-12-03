@@ -75,7 +75,13 @@ def validate_report(report: Dict[str, Any], db_path: Path = DB_PATH) -> Dict[str
     dt_codes = [p.get("code") for p in dt_picks]
     under_200 = [p for p in dt_picks if float(p.get("close", 0)) < 200.0]
     over_200 = [p for p in dt_picks if float(p.get("close", 0)) >= 200.0]
-    if len(dt_codes) != len(set(dt_codes)):
+    if len(dt_picks) == 0 or len(sw_picks) == 0:
+        checks.append({
+            "name": "隔日沖雙分區完整性",
+            "status": "FAIL",
+            "detail": f"推薦名單為空（隔日沖 {len(dt_picks)} 檔、波段 {len(sw_picks)} 檔），疑似盤前零成交量資料異常！",
+        })
+    elif len(dt_codes) != len(set(dt_codes)):
         checks.append({
             "name": "隔日沖雙分區完整性",
             "status": "FAIL",

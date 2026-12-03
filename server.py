@@ -80,15 +80,16 @@ def _run_background_sync(force: bool = False) -> Dict[str, Any]:
                 if tw_mins >= 21 * 60:
                     run_evening_report(trade_date=latest, mode="demo", db_path=DB_PATH)
                     sess = "evening"
-                elif tw_mins >= 14 * 60 + 30:
+                elif tw_mins >= 13 * 60 + 30:
                     run_close_report(trade_date=latest, mode="demo", db_path=DB_PATH)
                     sess = "close"
                 elif tw_mins < 6 * 60:
                     run_midnight_report(trade_date=latest, mode="demo", db_path=DB_PATH)
                     sess = "midnight"
                 else:
-                    run_close_report(trade_date=latest, mode="demo", db_path=DB_PATH)
-                    sess = "close"
+                    # 06:00-13:29: keep morning calibration report, never overwrite with empty close
+                    run_morning_report(trade_date=latest, mode="demo", db_path=DB_PATH)
+                    sess = "morning"
                 conn = get_connection(DB_PATH)
                 conn.execute(
                     "UPDATE daily_reports SET data_mode = 'live' WHERE trade_date = ? AND session = ?",
