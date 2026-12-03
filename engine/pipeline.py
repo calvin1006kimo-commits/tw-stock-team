@@ -26,6 +26,23 @@ from .data_sources import (
 from .db import get_config_value, get_connection, get_report, init_db
 from .mailer import save_and_maybe_send_report_email
 from .thermometer import calibrate_morning_thermometer, get_zone_info
+from .validator import validate_report
+
+
+def _attach_validation(trade_date: str, session: str, db_path: Path = DB_PATH) -> Dict[str, Any]:
+    """Run 8. 資料驗證師 on the newly saved report and persist validation_json."""
+    rep = get_report(trade_date, session=session, db_path=db_path)
+    if not rep:
+        return {}
+    val = validate_report(rep, db_path=db_path)
+    conn = get_connection(db_path)
+    conn.execute(
+        "UPDATE daily_reports SET validation_json = ? WHERE trade_date = ? AND session = ?",
+        (json.dumps(val, ensure_ascii=False), trade_date, session),
+    )
+    conn.commit()
+    conn.close()
+    return val
 
 
 def _load_market_thermo(trade_date: str, db_path: Path = DB_PATH) -> Optional[Dict[str, Any]]:
@@ -185,6 +202,7 @@ def run_close_report(
     conn.commit()
     conn.close()
 
+    val = _attach_validation(trade_date, "close", db_path=db_path)
     email_sent, email_msg = False, ""
     if mode == "live":
         full_rep = get_report(trade_date, session="close", db_path=db_path)
@@ -198,6 +216,8 @@ def run_close_report(
         "day_trade_count": len(day_trade_picks),
         "swing_count": len(swing_picks),
         "mode": actual_mode,
+        "validation_status": val.get("status", ""),
+        "validation_score": val.get("trust_score", 0),
         "email_sent": email_sent,
         "email_status": email_msg,
     }
@@ -341,6 +361,7 @@ def run_evening_report(
     )
     conn.commit()
     conn.close()
+    val = _attach_validation(trade_date, "evening", db_path=db_path)
     email_sent, email_msg = False, ""
     if mode == "live":
         full_rep = get_report(trade_date, session="evening", db_path=db_path)
@@ -353,6 +374,8 @@ def run_evening_report(
         "day_trade_count": len(day_trade_picks),
         "swing_count": len(swing_picks),
         "mode": actual_mode,
+        "validation_status": val.get("status", ""),
+        "validation_score": val.get("trust_score", 0),
         "email_sent": email_sent,
         "email_status": email_msg,
     }
@@ -454,6 +477,7 @@ def run_midnight_report(
     )
     conn.commit()
     conn.close()
+    val = _attach_validation(trade_date, "midnight", db_path=db_path)
     email_sent, email_msg = False, ""
     if mode == "live":
         full_rep = get_report(trade_date, session="midnight", db_path=db_path)
@@ -466,6 +490,8 @@ def run_midnight_report(
         "midnight_score": midnight_thermo["score"],
         "delta": morning_delta if False else midnight_thermo["morning_delta"],
         "mode": actual_mode,
+        "validation_status": val.get("status", ""),
+        "validation_score": val.get("trust_score", 0),
         "email_sent": email_sent,
         "email_status": email_msg,
     }
@@ -571,6 +597,7 @@ def run_morning_report(
     )
     conn.commit()
     conn.close()
+    val = _attach_validation(trade_date, "morning", db_path=db_path)
     email_sent, email_msg = False, ""
     if mode == "live":
         full_rep = get_report(trade_date, session="morning", db_path=db_path)
@@ -583,6 +610,8 @@ def run_morning_report(
         "morning_score": morning_thermo["score"],
         "delta": morning_thermo["morning_delta"],
         "mode": actual_mode,
+        "validation_status": val.get("status", ""),
+        "validation_score": val.get("trust_score", 0),
         "email_sent": email_sent,
         "email_status": email_msg,
     }

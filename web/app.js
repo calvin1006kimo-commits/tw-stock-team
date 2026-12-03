@@ -305,6 +305,27 @@ function renderOverview(data) {
   const modeBadge = rep.data_mode === "live" ? "🟢 LIVE 真實行情" : "🟡 離線模擬資料";
   document.getElementById("report-meta").textContent = `日期 ${rep.trade_date} ・ 產出 ${rep.generated_at} ・ ${modeBadge}`;
 
+  // Data Validator QA Bar
+  const vBar = document.getElementById("validator-bar");
+  const val = rep.validation;
+  if (vBar && val && val.summary) {
+    vBar.classList.remove("hidden", "status-pass", "status-warn", "status-fail");
+    const st = (val.status || "PASS").toLowerCase();
+    vBar.classList.add(`status-${st}`);
+    const vBadge = document.getElementById("validator-badge");
+    vBadge.textContent = val.badge_text || "✅ 驗證通過";
+    vBadge.className = `pill ${st === "pass" ? "pill-down" : st === "warn" ? "pill-morning" : "pill-up"}`;
+    document.getElementById("validator-summary").textContent = val.summary;
+    document.getElementById("validator-checks").innerHTML = (val.checks || [])
+      .map((c) => {
+        const icon = c.status === "PASS" ? "✅" : c.status === "WARN" ? "⚠️" : "❌";
+        return `<div class="v-check-item"><strong>${icon} ${c.name}</strong><span class="muted">${c.detail}</span></div>`;
+      })
+      .join("");
+  } else if (vBar) {
+    vBar.classList.add("hidden");
+  }
+
   // Thermometer Gauge
   const score = Number(thermo.score || 50);
   const deg = -90 + (score / 100) * 180;
@@ -1203,6 +1224,17 @@ async function triggerLiveSync(force = false) {
       renderRankings();
     });
   });
+
+  // Validator bar toggle
+  const vToggle = document.getElementById("validator-toggle");
+  if (vToggle) {
+    vToggle.addEventListener("click", () => {
+      const box = document.getElementById("validator-checks");
+      const btn = document.getElementById("validator-expand-btn");
+      const isHidden = box.classList.toggle("hidden");
+      if (btn) btn.textContent = isHidden ? "展開 8 項稽核明細 ▾" : "收合稽核明細 ▴";
+    });
+  }
 
   // Modal close
   const closeModal = () => document.getElementById("stock-modal").classList.add("hidden");

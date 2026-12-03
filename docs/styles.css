@@ -146,6 +146,28 @@ body {
 .summary-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .summary-meta { font-size: 12px; color: var(--muted); }
 
+.validator-bar {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 12px; margin-bottom: 18px; padding: 10px 16px;
+}
+.validator-bar.status-pass { border-color: rgba(34, 197, 94, 0.35); background: rgba(34, 197, 94, 0.06); }
+.validator-bar.status-warn { border-color: rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.08); }
+.validator-bar.status-fail { border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.1); }
+.validator-header {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  flex-wrap: wrap; cursor: pointer; font-size: 13px;
+}
+.validator-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.validator-checks {
+  margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border);
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px;
+}
+.v-check-item {
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 9px; padding: 8px 11px; font-size: 12.5px;
+}
+.v-check-item strong { display: block; margin-bottom: 2px; }
+
 .pill {
   display: inline-flex; align-items: center; padding: 3px 10px;
   border-radius: 999px; font-size: 12px; font-weight: 700;

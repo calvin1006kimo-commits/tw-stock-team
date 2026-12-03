@@ -58,10 +58,22 @@
     <!-- Market Summary Banner -->
     <section class="summary-banner" id="summary-banner">
       <div class="summary-left">
-        <span id="session-pill" class="pill pill-evening">20:00 晚報</span>
+        <span id="session-pill" class="pill pill-evening">21:00 晚報</span>
         <span id="market-summary-text">載入最新投研報告中...</span>
       </div>
       <div class="summary-meta" id="report-meta"></div>
+    </section>
+
+    <!-- Data Validator QA Sign-off Bar -->
+    <section class="validator-bar hidden" id="validator-bar">
+      <div class="validator-header" id="validator-toggle">
+        <div class="validator-left">
+          <span id="validator-badge" class="pill pill-down">✅ 驗證通過</span>
+          <span id="validator-summary">--</span>
+        </div>
+        <button type="button" class="link-btn" id="validator-expand-btn">展開 8 項稽核明細 ▾</button>
+      </div>
+      <div class="validator-checks hidden" id="validator-checks"></div>
     </section>
 
     <!-- TAB 1: OVERVIEW & SENTIMENT THERMOMETER -->

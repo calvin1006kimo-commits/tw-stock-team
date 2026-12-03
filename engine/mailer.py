@@ -120,6 +120,22 @@ def render_report_email(report: Dict[str, Any]) -> Tuple[str, str]:
         delta_html = f" <span style='color:{_color_pct(d)};font-weight:700;'>（{d:+.1f}° 修正）</span>"
 
     dashboard_url = _get_setting("DASHBOARD_URL", "https://calvin1006kimo-commits.github.io/tw-stock-team/")
+    val = report.get("validation") or {}
+    val_html = ""
+    if val and val.get("summary"):
+        v_st = val.get("status", "PASS")
+        v_bg = "#ecfdf5" if v_st == "PASS" else ("#fffbeb" if v_st == "WARN" else "#fef2f2")
+        v_bd = "#86efac" if v_st == "PASS" else ("#fcd34d" if v_st == "WARN" else "#fca5a5")
+        v_items = "".join(
+            f"<li style='margin:2px 0;'>{'✅' if c['status']=='PASS' else ('⚠️' if c['status']=='WARN' else '❌')} <strong>{c['name']}</strong>：{c['detail']}</li>"
+            for c in val.get("checks", [])
+        )
+        val_html = f"""
+        <div style="background:{v_bg};border:1px solid {v_bd};border-radius:10px;padding:12px 14px;margin-bottom:14px;font-size:12.5px;">
+          <div style="font-weight:800;margin-bottom:6px;">{val['summary']}</div>
+          <ul style="margin:0;padding-left:18px;color:#334155;">{v_items}</ul>
+        </div>
+        """
 
     html = f"""
     <!DOCTYPE html>
@@ -128,6 +144,7 @@ def render_report_email(report: Dict[str, Any]) -> Tuple[str, str]:
       <div style="max-width:780px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;padding:20px;">
         <h2 style="margin:0 0 6px;color:#0f172a;">📊 臺股 AI 投資團隊｜{trade_date} {session_title}</h2>
         <p style="margin:0 0 14px;font-size:13.5px;color:#334155;">{report.get('market_summary', '')}</p>
+        {val_html}
 
         <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:14px;margin-bottom:14px;">
           <div style="font-size:16px;font-weight:800;">🌡️ 市場信心溫度計：{score:.1f}° — {thermo.get('emoji', '')} {zone}{delta_html}</div>
