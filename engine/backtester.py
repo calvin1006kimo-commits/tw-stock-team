@@ -297,32 +297,75 @@ def run_historical_backtest(lookback_days: int = 70, db_path: Path = DB_PATH) ->
         ),
     )
 
-    # Create or refresh optimization proposals if none pending
+    # Dynamic, non-repeating optimization proposals based on CURRENT active config & backtest bottlenecks
     pending_cnt = conn.execute(
         "SELECT COUNT(*) AS c FROM optimization_proposals WHERE status = 'PENDING'"
     ).fetchone()["c"]
+    applied_titles = {
+        r["title"]
+        for r in conn.execute("SELECT title FROM optimization_proposals WHERE status = 'APPLIED'").fetchall()
+    }
     if pending_cnt == 0:
         best_band = max(temp_band_stats, key=lambda x: x["win_rate_pct"] if x["trades"] > 0 else -1)
-        proposals = [
-            {
+        stop_cnt = sum(1 for t in trades if t.get("outcome") == "STOP_LOSS")
+        stop_ratio = (stop_cnt / total_trades) if total_trades else 0.0
+
+        cur_chip_w = float(analyst_weights.get("chip", 0.30))
+        cur_min_score = float(params.get("day_trade_min_score", 68.0))
+        cur_chase = float(params.get("chase_limit_pct", 0.025))
+        cur_stop = float(params.get("stop_loss_pct", 0.02))
+
+        candidate_props: List[Dict[str, Any]] = []
+        if cur_chip_w < 0.34:
+            candidate_props.append({
                 "title": "提高籌碼權重至 35% 並收緊過熱區追價上限",
-                "rationale": f"回測顯示「{best_band['band']}」區間勝率達 {best_band['win_rate_pct']}%，但在過熱區容易出現隔日沖分點倒貨。將籌碼權重由 30% 調升至 35%，可有效過濾虛漲股。",
+                "rationale": f"回測顯示「{best_band['band']}」區間勝率達 {best_band['win_rate_pct']}%，將籌碼權重由 {int(cur_chip_w*100)}% 調升至 35% 可過濾虛漲股。",
                 "changes": {
                     "analyst_weights": {"chip": 0.35, "chart": 0.25, "price_volume": 0.22, "news": 0.18},
                     "strategy_params_patch": {"chase_limit_pct": 0.022},
                 },
-                "impact": "預估勝率提升 +2.1%～+3.5%，最大回撤降低約 0.8%",
-            },
-            {
+                "impact": "預估強化籌碼集中股占比，過濾隔日沖倒貨風險",
+            })
+        if cur_min_score < 70.0:
+            candidate_props.append({
                 "title": "提高隔日沖門檻至 70 分（精選高共識標的）",
-                "rationale": f"近 {lookback_days} 個交易日共模擬 {total_trades} 筆交易（勝率 {win_rate}%），70 分以上標的之平均期望值顯著優於 68–70 分邊緣標的。",
+                "rationale": f"目前門檻 {cur_min_score:.0f} 分共模擬 {total_trades} 筆（勝率 {win_rate}%），提高至 70 分可剔除邊緣雜訊標的。",
                 "changes": {
                     "strategy_params_patch": {"day_trade_min_score": 70.0, "stop_loss_pct": 0.018},
                 },
-                "impact": "交易次數減少約 20%，盈虧比預估提升 +0.18",
-            },
-        ]
-        for prop in proposals:
+                "impact": "交易筆數減少約 15–20%，聚焦高共識強勢股",
+            })
+        if cur_stop < 0.025 and stop_ratio >= 0.30:
+            candidate_props.append({
+                "title": "放寬隔日沖停損至 -2.8%（避免早盤洗盤掃損）",
+                "rationale": f"目前停損僅 -{cur_stop*100:.1f}%，回測中有 {stop_cnt}/{total_trades} 筆（{stop_ratio*100:.0f}%）觸及停損出場，顯示早盤震盪容易把強勢股洗掉。",
+                "changes": {
+                    "strategy_params_patch": {"stop_loss_pct": 0.028},
+                },
+                "impact": "降低早盤假跌破掃損機率，提升觸及 T1 機率",
+            })
+        if cur_chase > 0.016:
+            candidate_props.append({
+                "title": "嚴控追高上限至 +1.5%（只買低接、避開開高走低）",
+                "rationale": f"目前追高上限為 +{cur_chase*100:.1f}%，在震盪盤容易買在早盤高點。下修至 +1.5% 可強制跳過開高過多的隔日沖陷阱。",
+                "changes": {
+                    "strategy_params_patch": {"chase_limit_pct": 0.015},
+                },
+                "impact": "減少開高走低虧損，改善單筆期望值",
+            })
+        if cur_min_score < 74.0 and win_rate < 42.0:
+            candidate_props.append({
+                "title": "拉高精選門檻至 74 分並拉高價量動能權重至 30%",
+                "rationale": f"目前勝率 {win_rate}%（共 {total_trades} 筆），改為只操作四維高分（≥74 分）且價量表態明確的領漲股。",
+                "changes": {
+                    "analyst_weights": {"chip": 0.35, "chart": 0.20, "price_volume": 0.30, "news": 0.15},
+                    "strategy_params_patch": {"day_trade_min_score": 74.0},
+                },
+                "impact": "大幅精簡出手次數，專攻最頂級動能標的",
+            })
+
+        fresh = [p for p in candidate_props if p["title"] not in applied_titles][:2]
+        for prop in fresh:
             conn.execute(
                 """
                 INSERT INTO optimization_proposals (

@@ -336,6 +336,10 @@ def _get_backtest_payload() -> Dict[str, Any]:
         "latest_run": run_data,
         "forward_audit": [dict(a) for a in audits],
         "proposals": prop_list,
+        "active_config": {
+            "analyst_weights": get_config_value("analyst_weights", DEFAULT_ANALYST_WEIGHTS),
+            "strategy_params": get_config_value("strategy_params", DEFAULT_STRATEGY_PARAMS),
+        },
     }
 
 

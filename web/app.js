@@ -556,25 +556,40 @@ function renderBacktest(data) {
     )
     .join("");
 
-  // Proposals
+  // Proposals + current active config banner
   const pEl = document.getElementById("proposals-list");
-  pEl.innerHTML = (data.proposals || [])
-    .map(
-      (p) => `
-      <div class="proposal-item">
-        <div>
-          <strong>${p.title}</strong>
-          <p class="muted" style="margin:4px 0;">${p.rationale}</p>
-          <span class="pill pill-neutral">預期效益：${p.expected_impact}</span>
-        </div>
-        <button class="apply-btn ${p.status === "APPLIED" ? "applied" : ""}"
-          ${p.status === "APPLIED" ? "disabled" : ""}
-          onclick="applyProposal(${p.id})">
-          ${p.status === "APPLIED" ? "✓ 已套用" : "核准並套用（CIO）"}
-        </button>
-      </div>`
-    )
-    .join("");
+  const ac = data.active_config || {};
+  const aw = ac.analyst_weights || {};
+  const sp = ac.strategy_params || {};
+  const cfgBanner = ac.strategy_params
+    ? `<div class="risk-guidance-box" style="margin-top:0;margin-bottom:10px;">
+         <strong>⚙️ 目前生效策略參數：</strong>
+         籌碼 ${Math.round((aw.chip || 0.3)*100)}% / 線圖 ${Math.round((aw.chart || 0.25)*100)}% / 價量 ${Math.round((aw.price_volume || 0.25)*100)}% / 消息 ${Math.round((aw.news || 0.2)*100)}%
+         ｜ 隔日沖門檻 <strong>${sp.day_trade_min_score} 分</strong>
+         ｜ 追高上限 <strong>+${((sp.chase_limit_pct || 0.025)*100).toFixed(1)}%</strong>
+         ｜ 停損 <strong>-${((sp.stop_loss_pct || 0.02)*100).toFixed(1)}%</strong>
+       </div>`
+    : "";
+  const propHtml = (data.proposals || []).length
+    ? (data.proposals || [])
+        .map(
+          (p) => `
+          <div class="proposal-item">
+            <div>
+              <strong>${p.title}</strong>
+              <p class="muted" style="margin:4px 0;">${p.rationale}</p>
+              <span class="pill pill-neutral">預期效益：${p.expected_impact}</span>
+            </div>
+            <button class="apply-btn ${p.status === "APPLIED" ? "applied" : ""}"
+              ${p.status === "APPLIED" ? "disabled" : ""}
+              onclick="applyProposal(${p.id})">
+              ${p.status === "APPLIED" ? "✓ 已套用" : "核准並套用（CIO）"}
+            </button>
+          </div>`
+        )
+        .join("")
+    : `<p class="muted">✅ 目前所有階段性優化提案皆已套用完畢。</p>`;
+  pEl.innerHTML = cfgBanner + propHtml;
 
   // Forward Audit Table
   const outcomeLabel = {
