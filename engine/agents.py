@@ -418,7 +418,9 @@ def build_price_plan(
         chase_limit = round_tw_tick(close * (1.0 + chase_pct))
         t1 = round_tw_tick(max(close * 1.028, close + atr14 * 0.85))
         t2 = round_tw_tick(max(close * 1.052, close + atr14 * 1.45))
-        stop_loss = round_tw_tick(min(close * (1.0 - stop_pct), close - atr14 * 0.65))
+        stop_loss = round_tw_tick(min(close * (1.0 - stop_pct), close - atr14 * 0.65, entry_low * 0.985))
+        if stop_loss >= entry_low:
+            stop_loss = round_tw_tick(entry_low * 0.98)
         horizon = "隔日早盤～盤中（1 交易日）"
         action_note = f"開盤落於 {entry_low}～{entry_high} 內承接；若跳空超過 {chase_limit} 放棄追價，觸及 {t1} 先減碼一半。"
     else:
@@ -428,7 +430,9 @@ def build_price_plan(
         chase_limit = round_tw_tick(close * 1.025)
         t1 = round_tw_tick(max(close * 1.065, close + atr14 * 2.0))
         t2 = round_tw_tick(max(close * 1.115, close + atr14 * 3.2))
-        stop_loss = round_tw_tick(min(close * 0.955, float(ev["analysts"]["chart"]["support"])))
+        stop_loss = round_tw_tick(min(close * 0.955, float(ev["analysts"]["chart"]["support"]), entry_low * 0.975))
+        if stop_loss >= entry_low:
+            stop_loss = round_tw_tick(entry_low * 0.97)
         horizon = "短波段（3～15 交易日）"
         action_note = f"拉回 {entry_low}～{entry_high} 分批布局，跌破 {stop_loss} 嚴守停損，目標上看 {t1}～{t2}。"
 
