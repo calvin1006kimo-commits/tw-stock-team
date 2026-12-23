@@ -10,7 +10,7 @@
 
 ## 快速啟動
 ```bash
-cd /Users/calvinsu/.gemini/antigravity/scratch/tw-stock-team
+cd /Users/calvinsu/AntigravityAgent/tw-stock-team
 chmod +x start.sh schedules/install_schedule.sh
 ./start.sh
 ```
@@ -40,7 +40,7 @@ python3 -m engine.cli backtest --days 70
 1. 在 GitHub 建立一個新 Repository（例如 `tw-stock-team`；若想保密可使用 Private Repo，免費帳號建議用 Public Repo 開啟免費 GitHub Pages）。
 2. 將本專案推上 GitHub（`.env` 已在 `.gitignore` 中，**絕不會**被推上去）：
    ```bash
-   cd /Users/calvinsu/.gemini/antigravity/scratch/tw-stock-team
+   cd /Users/calvinsu/AntigravityAgent/tw-stock-team
    git init && git add . && git commit -m "init: Taiwan stock AI team"
    git branch -M main
    git remote add origin https://github.com/<你的帳號>/tw-stock-team.git

@@ -7,11 +7,11 @@
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>
-    <string>/Users/calvinsu/.gemini/antigravity/scratch/tw-stock-team/schedules/run_and_publish.sh</string>
+    <string>/Users/calvinsu/AntigravityAgent/tw-stock-team/schedules/run_and_publish.sh</string>
     <string>close</string>
   </array>
   <key>WorkingDirectory</key>
-  <string>/Users/calvinsu/.gemini/antigravity/scratch/tw-stock-team</string>
+  <string>/Users/calvinsu/AntigravityAgent/tw-stock-team</string>
   <key>StartCalendarInterval</key>
   <array>
     <dict><key>Weekday</key><integer>1</integer><key>Hour</key><integer>14</integer><key>Minute</key><integer>30</integer></dict>
@@ -21,8 +21,8 @@
     <dict><key>Weekday</key><integer>5</integer><key>Hour</key><integer>14</integer><key>Minute</key><integer>30</integer></dict>
   </array>
   <key>StandardOutPath</key>
-  <string>/Users/calvinsu/.gemini/antigravity/scratch/tw-stock-team/data/close.log</string>
+  <string>/Users/calvinsu/AntigravityAgent/tw-stock-team/data/close.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/calvinsu/.gemini/antigravity/scratch/tw-stock-team/data/close.err.log</string>
+  <string>/Users/calvinsu/AntigravityAgent/tw-stock-team/data/close.err.log</string>
 </dict>
 </plist>

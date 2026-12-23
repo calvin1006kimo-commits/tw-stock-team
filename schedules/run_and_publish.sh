@@ -2,7 +2,7 @@
 set -euo pipefail
 
 SESSION="${1:-evening}"
-PROJECT_DIR="/Users/calvinsu/.gemini/antigravity/scratch/tw-stock-team"
+PROJECT_DIR="/Users/calvinsu/AntigravityAgent/tw-stock-team"
 cd "$PROJECT_DIR"
 
 export PATH="/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin"
