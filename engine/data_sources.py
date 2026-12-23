@@ -684,36 +684,25 @@ def sync_live_market_data(db_path: Path = DB_PATH, clear_existing: bool = False)
     return True, f"已同步 {len(stock_histories)} 檔真實臺股與加權指數（最新交易日 {latest_date}）", latest_date
 
 
-def _fetch_stooq_change_pct(symbol: str) -> Optional[float]:
-    """Fetch recent US index/ADR daily close % change from Stooq CSV (no rate limit)."""
-    url = f"https://stooq.com/q/d/l/?s={urllib.parse.quote(symbol)}&i=d"
-    raw = _http_get_bytes(url, timeout=10).decode("utf-8", errors="replace").strip().splitlines()
-    if len(raw) < 3:
-        return None
-    closes: List[float] = []
-    for line in raw[-5:]:
-        parts = line.split(",")
-        if len(parts) >= 5:
-            try:
-                closes.append(float(parts[4]))
-            except ValueError:
+def _fetch_yahoo_chart_latest(symbol: str) -> Tuple[Optional[float], Optional[float]]:
+    """Fetch (last_close, change_pct) from Yahoo Finance query2 (fallback query1)."""
+    enc = urllib.parse.quote(symbol, safe="")
+    for host in ("query2.finance.yahoo.com", "query1.finance.yahoo.com"):
+        url = f"https://{host}/v8/finance/chart/{enc}?range=5d&interval=1d"
+        try:
+            data = _fetch_json(url, timeout=10)
+            results = data.get("chart", {}).get("result", [])
+            if not results:
                 continue
-    if len(closes) < 2:
-        return None
-    return round(((closes[-1] - closes[-2]) / max(closes[-2], 0.0001)) * 100.0, 2)
-
-
-def _fetch_stooq_last(symbol: str) -> Optional[float]:
-    url = f"https://stooq.com/q/d/l/?s={urllib.parse.quote(symbol)}&i=d"
-    raw = _http_get_bytes(url, timeout=10).decode("utf-8", errors="replace").strip().splitlines()
-    for line in reversed(raw):
-        parts = line.split(",")
-        if len(parts) >= 5:
-            try:
-                return float(parts[4])
-            except ValueError:
-                continue
-    return None
+            closes = [c for c in results[0]["indicators"]["quote"][0].get("close", []) if c is not None]
+            if len(closes) >= 2:
+                pct = round(((closes[-1] - closes[-2]) / max(closes[-2], 0.0001)) * 100.0, 2)
+                return round(float(closes[-1]), 2), pct
+            if len(closes) == 1:
+                return round(float(closes[-1]), 2), 0.0
+        except Exception:
+            continue
+    return None, None
 
 
 def try_fetch_live_twse_latest(db_path: Path = DB_PATH) -> Tuple[bool, str]:
@@ -722,29 +711,29 @@ def try_fetch_live_twse_latest(db_path: Path = DB_PATH) -> Tuple[bool, str]:
 
 
 def try_fetch_live_global_session(trade_date: str, db_path: Path = DB_PATH) -> Tuple[bool, str]:
-    """Fetch real US indices, SOX, TSM ADR, USD/TWD from Stooq + Taiwan finance RSS."""
+    """Fetch real US indices (^GSPC, ^IXIC, ^SOX), TSM ADR, USD/TWD from Yahoo Finance + Taiwan finance RSS."""
     try:
-        sp500 = _fetch_stooq_change_pct("^spx")
-        nasdaq = _fetch_stooq_change_pct("^ndq")
-        sox = _fetch_stooq_change_pct("soxx.us")  # iShares Semiconductor ETF proxy for SOX
-        tsm = _fetch_stooq_change_pct("tsm.us")
-        usdtwd = _fetch_stooq_last("usdtwd") or 32.15
-        if sp500 is None or tsm is None:
+        _, sp500 = _fetch_yahoo_chart_latest("^GSPC")
+        _, nasdaq = _fetch_yahoo_chart_latest("^IXIC")
+        _, sox = _fetch_yahoo_chart_latest("^SOX")
+        _, tsm = _fetch_yahoo_chart_latest("TSM")
+        usdtwd, _ = _fetch_yahoo_chart_latest("TWD=X")
+        usdtwd = usdtwd or 32.50
+        if sp500 is None or sox is None or tsm is None:
             return False, "國際股市報價暫時無法取得，沿用本機資料"
         nasdaq = nasdaq if nasdaq is not None else sp500
-        sox = sox if sox is not None else tsm
 
         headlines = _fetch_live_headlines()
         if not headlines:
             headlines = [
                 f"美股 S&P500 {sp500:+.2f}%、Nasdaq {nasdaq:+.2f}%",
-                f"半導體 ETF(SOXX) {sox:+.2f}%、台積電 ADR {tsm:+.2f}%",
+                f"費城半導體(^SOX) {sox:+.2f}%、台積電 ADR {tsm:+.2f}%",
             ]
         sent = score_headline_sentiment(headlines[:8])
-        tx_night_est = round(tsm * 0.55 + sp500 * 0.35, 2)
+        tx_night_est = round(tsm * 0.45 + sox * 0.35 + sp500 * 0.20, 2)
         summary = (
             f"即時國際盤：S&P500 {sp500:+.2f}%、Nasdaq {nasdaq:+.2f}%、"
-            f"半導體(SOXX) {sox:+.2f}%、台積電 ADR {tsm:+.2f}%（推估夜盤動能 {tx_night_est:+.2f}%），"
+            f"費半(^SOX) {sox:+.2f}%、台積電 ADR {tsm:+.2f}%（推估夜盤動能 {tx_night_est:+.2f}%），"
             f"USD/TWD {usdtwd:.2f}。"
         )
 
@@ -763,7 +752,7 @@ def try_fetch_live_global_session(trade_date: str, db_path: Path = DB_PATH) -> T
         )
         conn.commit()
         conn.close()
-        return True, "成功抓取即時美股、台積電 ADR、匯率與財經新聞"
+        return True, "成功抓取即時美股、費半(^SOX)、台積電 ADR、匯率與財經新聞"
     except Exception as exc:
         return False, f"無法連線國際股市來源（{exc}），沿用本機資料"
 

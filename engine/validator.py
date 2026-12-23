@@ -216,14 +216,36 @@ def validate_report(report: Dict[str, Any], db_path: Path = DB_PATH) -> Dict[str
             "detail": f"報表日期格式異常：{trade_date}",
         })
 
-    # 8. Session-specific global calibration check
+    # 8. Session-specific global calibration & freshness check
     if session in ("midnight", "morning"):
         gc = report.get("global_context", {}) or {}
-        if gc.get("sp500_pct") is not None and gc.get("tsm_adr_pct") is not None:
+        conn = get_connection(db_path)
+        g_row = conn.execute(
+            "SELECT MAX(trade_date) AS d FROM global_night_session WHERE trade_date <= ?",
+            (trade_date,),
+        ).fetchone()
+        conn.close()
+        g_date = g_row["d"] if g_row and g_row["d"] else ""
+        stale_global = False
+        if g_date:
+            try:
+                stale_global = (dt.date.fromisoformat(trade_date) - dt.date.fromisoformat(g_date)).days > 4
+            except Exception:
+                stale_global = True
+        else:
+            stale_global = True
+
+        if stale_global:
+            checks.append({
+                "name": "國際盤與夜盤校準檢核",
+                "status": "FAIL",
+                "detail": f"國際盤資料過期（最新僅到 {g_date or '無資料'}，報表日為 {trade_date}），已攔截避免顯示舊美股數據！",
+            })
+        elif gc.get("sp500_pct") is not None and gc.get("tsm_adr_pct") is not None:
             checks.append({
                 "name": "國際盤與夜盤校準檢核",
                 "status": "PASS",
-                "detail": f"已載入美股 S&P500 ({gc.get('sp500_pct'):+.2f}%)、費半 ({gc.get('sox_pct'):+.2f}%) 與台積電 ADR ({gc.get('tsm_adr_pct'):+.2f}%)。",
+                "detail": f"已載入最新 ({g_date}) 美股 S&P500 ({gc.get('sp500_pct'):+.2f}%)、費半 ({gc.get('sox_pct'):+.2f}%) 與台積電 ADR ({gc.get('tsm_adr_pct'):+.2f}%)。",
             })
         else:
             checks.append({
