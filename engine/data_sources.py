@@ -7,6 +7,7 @@ import math
 import os
 import random
 import ssl
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -685,22 +686,44 @@ def sync_live_market_data(db_path: Path = DB_PATH, clear_existing: bool = False)
 
 
 def _fetch_yahoo_chart_latest(symbol: str) -> Tuple[Optional[float], Optional[float]]:
-    """Fetch (last_close, change_pct) from Yahoo Finance query2 (fallback query1)."""
+    """Fetch (last_price, change_pct) from Yahoo Finance query2 (fallback query1).
+
+    Properly handles trailing None in Yahoo's daily close array (e.g. TSM right
+    after US market close) by pairing meta.regularMarketPrice with the previous
+    session's settled close.
+    """
     enc = urllib.parse.quote(symbol, safe="")
     for host in ("query2.finance.yahoo.com", "query1.finance.yahoo.com"):
         url = f"https://{host}/v8/finance/chart/{enc}?range=5d&interval=1d"
         try:
-            data = _fetch_json(url, timeout=10)
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=10, context=_ssl_context()) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="ignore"))
             results = data.get("chart", {}).get("result", [])
             if not results:
                 continue
-            closes = [c for c in results[0]["indicators"]["quote"][0].get("close", []) if c is not None]
-            if len(closes) >= 2:
-                pct = round(((closes[-1] - closes[-2]) / max(closes[-2], 0.0001)) * 100.0, 2)
-                return round(float(closes[-1]), 2), pct
-            if len(closes) == 1:
-                return round(float(closes[-1]), 2), 0.0
+            res = results[0]
+            meta = res.get("meta", {})
+            raw_closes = res.get("indicators", {}).get("quote", [{}])[0].get("close", [])
+            reg_price = meta.get("regularMarketPrice")
+
+            if raw_closes and raw_closes[-1] is None and reg_price is not None:
+                prev_candidates = [c for c in raw_closes[:-1] if c is not None]
+                last_val = float(reg_price)
+                prev_val = float(prev_candidates[-1]) if prev_candidates else last_val
+            else:
+                valid = [float(c) for c in raw_closes if c is not None]
+                if not valid and reg_price is not None:
+                    return round(float(reg_price), 2), 0.0
+                if not valid:
+                    continue
+                last_val = float(reg_price) if reg_price is not None else valid[-1]
+                prev_val = valid[-2] if len(valid) >= 2 else valid[-1]
+
+            pct = round(((last_val - prev_val) / max(prev_val, 0.0001)) * 100.0, 2)
+            return round(last_val, 2), pct
         except Exception:
+            time.sleep(0.5)
             continue
     return None, None
 
@@ -714,9 +737,13 @@ def try_fetch_live_global_session(trade_date: str, db_path: Path = DB_PATH) -> T
     """Fetch real US indices (^GSPC, ^IXIC, ^SOX), TSM ADR, USD/TWD from Yahoo Finance + Taiwan finance RSS."""
     try:
         _, sp500 = _fetch_yahoo_chart_latest("^GSPC")
+        time.sleep(0.35)
         _, nasdaq = _fetch_yahoo_chart_latest("^IXIC")
+        time.sleep(0.35)
         _, sox = _fetch_yahoo_chart_latest("^SOX")
+        time.sleep(0.35)
         _, tsm = _fetch_yahoo_chart_latest("TSM")
+        time.sleep(0.35)
         usdtwd, _ = _fetch_yahoo_chart_latest("TWD=X")
         usdtwd = usdtwd or 32.50
         if sp500 is None or sox is None or tsm is None:
