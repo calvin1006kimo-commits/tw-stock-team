@@ -137,6 +137,27 @@ def render_report_email(report: Dict[str, Any]) -> Tuple[str, str]:
         </div>
         """
 
+    ni = report.get("news_intel") or {}
+    news_html = ""
+    if ni and (ni.get("bullish_picks") or ni.get("bearish_alerts")):
+        bull_li = "".join(
+            f"<li style='margin:3px 0;'><strong style='color:#dc2626;'>📈 {p['code']} {p['name']}</strong>（收 {p['close']}／消息 {p['news_score']} 分）：{p['catalysts'][0] if p.get('catalysts') else ''} → 買 {p['entry_low']}～{p['entry_high']} / 目標 {p['target_1']}</li>"
+            for p in (ni.get("bullish_picks") or [])[:3]
+        )
+        bear_li = "".join(
+            f"<li style='margin:3px 0;'><strong style='color:#16a34a;'>📉 {p['code']} {p['name']}</strong>（收 {p['close']}／消息 {p['news_score']} 分）：{p['catalysts'][0] if p.get('catalysts') else ''} → 防守 {p['stop_loss']}</li>"
+            for p in (ni.get("bearish_alerts") or [])[:3]
+        )
+        news_html = f"""
+        <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:12px 14px;margin-top:16px;font-size:12.5px;">
+          <div style="font-weight:800;font-size:14px;margin-bottom:6px;">📰 消息面題材獵手（已搜集 {ni.get('total_articles', 0)} 則即時新聞｜利多 {ni.get('bullish_news_count', 0)} / 利空 {ni.get('bearish_news_count', 0)}）</div>
+          <div style="font-weight:700;color:#dc2626;margin-top:4px;">看漲題材推薦：</div>
+          <ul style="margin:4px 0 8px;padding-left:18px;">{bull_li}</ul>
+          <div style="font-weight:700;color:#16a34a;">看跌／避險警戒：</div>
+          <ul style="margin:4px 0 0;padding-left:18px;">{bear_li}</ul>
+        </div>
+        """
+
     html = f"""
     <!DOCTYPE html>
     <html lang="zh-Hant">
@@ -155,6 +176,7 @@ def render_report_email(report: Dict[str, Any]) -> Tuple[str, str]:
         {_render_picks_table(dt_under, "⚡ 隔日沖名單｜💵 200 元以下精選（5 檔）")}
         {_render_picks_table(dt_over, "⚡ 隔日沖名單｜💎 200 元以上精選（5 檔）")}
         {_render_picks_table(sw_picks, "📈 推薦買進名單（短波段 3–15 交易日）")}
+        {news_html}
 
         <p style="margin-top:20px;padding-top:12px;border-top:1px solid #e2e8f0;font-size:12px;color:#64748b;">
           完整互動式 K 線圖、個股診斷與回歸測試實驗室請開啟線上儀表板：<a href="{dashboard_url}" style="color:#0284c7;">{dashboard_url}</a><br/>

@@ -25,6 +25,7 @@ from .data_sources import (
 )
 from .db import get_config_value, get_connection, get_report, init_db
 from .mailer import save_and_maybe_send_report_email, send_validator_alert_email
+from .news_intel import build_news_intelligence
 from .thermometer import calibrate_morning_thermometer, get_zone_info
 from .validator import validate_report
 
@@ -198,6 +199,12 @@ def run_close_report(
     if live_note:
         market_summary += f" [{live_note}]"
 
+    all_plans_map = {
+        e["code"]: build_price_plan(e, "day_trade", thermo, params=params)
+        for e in evaluations
+    }
+    news_intel = build_news_intelligence(evaluations, all_plans_map, live_fetch=(mode == "live"))
+
     now_str = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     conn = get_connection(db_path)
     conn.execute(
@@ -205,8 +212,8 @@ def run_close_report(
         INSERT OR REPLACE INTO daily_reports (
             trade_date, session, generated_at, data_mode, thermometer_json,
             market_summary, global_context_json, day_trade_picks_json,
-            swing_picks_json, risk_guidance
-        ) VALUES (?, 'close', ?, ?, ?, ?, ?, ?, ?, ?)
+            swing_picks_json, risk_guidance, news_intel_json
+        ) VALUES (?, 'close', ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             trade_date, now_str, actual_mode,
@@ -216,6 +223,7 @@ def run_close_report(
             json.dumps(day_trade_picks, ensure_ascii=False),
             json.dumps(swing_picks, ensure_ascii=False),
             thermo["guidance"],
+            json.dumps(news_intel, ensure_ascii=False),
         ),
     )
     conn.commit()
@@ -358,6 +366,12 @@ def run_evening_report(
     if live_note:
         market_summary += f" [{live_note}]"
 
+    all_plans_map = {
+        e["code"]: build_price_plan(e, "day_trade", thermo, params=params)
+        for e in evaluations
+    }
+    news_intel = build_news_intelligence(evaluations, all_plans_map, live_fetch=(mode == "live"))
+
     now_str = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     conn = get_connection(db_path)
     conn.execute(
@@ -365,8 +379,8 @@ def run_evening_report(
         INSERT OR REPLACE INTO daily_reports (
             trade_date, session, generated_at, data_mode, thermometer_json,
             market_summary, global_context_json, day_trade_picks_json,
-            swing_picks_json, risk_guidance
-        ) VALUES (?, 'evening', ?, ?, ?, ?, ?, ?, ?, ?)
+            swing_picks_json, risk_guidance, news_intel_json
+        ) VALUES (?, 'evening', ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             trade_date,
@@ -378,6 +392,7 @@ def run_evening_report(
             json.dumps(day_trade_picks, ensure_ascii=False),
             json.dumps(swing_picks, ensure_ascii=False),
             thermo["guidance"],
+            json.dumps(news_intel, ensure_ascii=False),
         ),
     )
     conn.commit()
@@ -478,6 +493,7 @@ def run_midnight_report(
     if live_note:
         summary += f" [{live_note}]"
 
+    ev_news_intel_json = ev_row["news_intel_json"] if "news_intel_json" in ev_row.keys() and ev_row["news_intel_json"] else "{}"
     now_str = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     conn = get_connection(db_path)
     conn.execute(
@@ -485,8 +501,8 @@ def run_midnight_report(
         INSERT OR REPLACE INTO daily_reports (
             trade_date, session, generated_at, data_mode, thermometer_json,
             market_summary, global_context_json, day_trade_picks_json,
-            swing_picks_json, risk_guidance
-        ) VALUES (?, 'midnight', ?, ?, ?, ?, ?, ?, ?, ?)
+            swing_picks_json, risk_guidance, news_intel_json
+        ) VALUES (?, 'midnight', ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             trade_date, now_str, actual_mode,
@@ -496,6 +512,7 @@ def run_midnight_report(
             json.dumps(cal_dt, ensure_ascii=False),
             json.dumps(cal_sw, ensure_ascii=False),
             midnight_thermo["guidance"],
+            ev_news_intel_json,
         ),
     )
     conn.commit()
@@ -598,6 +615,7 @@ def run_morning_report(
     if live_note:
         summary += f" [{live_note}]"
 
+    ev_news_intel_json = ev_row["news_intel_json"] if "news_intel_json" in ev_row.keys() and ev_row["news_intel_json"] else "{}"
     now_str = dt.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     conn = get_connection(db_path)
     conn.execute(
@@ -605,8 +623,8 @@ def run_morning_report(
         INSERT OR REPLACE INTO daily_reports (
             trade_date, session, generated_at, data_mode, thermometer_json,
             market_summary, global_context_json, day_trade_picks_json,
-            swing_picks_json, risk_guidance
-        ) VALUES (?, 'morning', ?, ?, ?, ?, ?, ?, ?, ?)
+            swing_picks_json, risk_guidance, news_intel_json
+        ) VALUES (?, 'morning', ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             trade_date,
@@ -618,6 +636,7 @@ def run_morning_report(
             json.dumps(cal_dt, ensure_ascii=False),
             json.dumps(cal_sw, ensure_ascii=False),
             morning_thermo["guidance"],
+            ev_news_intel_json,
         ),
     )
     conn.commit()

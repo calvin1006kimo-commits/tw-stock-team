@@ -47,6 +47,7 @@
     <button class="tab-btn active" data-tab="overview">📊 總覽與信心溫度計</button>
     <button class="tab-btn" data-tab="day-trade">⚡ 隔日沖名單</button>
     <button class="tab-btn" data-tab="swing">📈 推薦買進名單</button>
+    <button class="tab-btn" data-tab="news-radar">📰 消息題材雷達</button>
     <button class="tab-btn" data-tab="rankings">🏆 面向排行推薦</button>
     <button class="tab-btn" data-tab="diagnose">🔍 個股即時診斷</button>
     <button class="tab-btn" data-tab="backtest">🧪 回歸測試實驗室</button>
@@ -204,6 +205,54 @@
         </div>
       </div>
       <div id="swing-cards" class="pick-cards-grid"></div>
+    </section>
+
+    <!-- TAB 3.1: PROACTIVE NEWS & CATALYST RADAR -->
+    <section id="tab-news-radar" class="tab-panel">
+      <div class="kpi-grid" id="news-kpi-grid"></div>
+
+      <div class="card" style="margin-bottom:18px;">
+        <div class="card-header">
+          <div>
+            <h2>🔥 熱門題材雷達（主動搜集即時財經新聞）</h2>
+            <p class="muted">消息面團隊自動追蹤 8 大臺股主流題材多空風向，點擊個股標籤即可展開 K 線與籌碼深度分析。</p>
+          </div>
+          <span class="pill pill-neutral" id="news-updated-at">--</span>
+        </div>
+        <div id="news-themes-grid" class="themes-grid"></div>
+      </div>
+
+      <div class="grid-2" style="margin-top:0; margin-bottom:18px;">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>📈 消息面看漲題材推薦（5 檔）</h2>
+              <p class="muted">利多催化＋技術／籌碼體質共振之潛力看漲股</p>
+            </div>
+          </div>
+          <div id="news-bullish-list" class="news-pick-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>📉 消息面看跌／避險警戒（5 檔）</h2>
+              <p class="muted">利空雜音或動能轉冷標的，留意回檔與防守停損位</p>
+            </div>
+          </div>
+          <div id="news-bearish-list" class="news-pick-list"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>🗞️ 最新搜集之臺股關鍵新聞頭條</h2>
+            <p class="muted">來自 Yahoo 股市、中央社財經與 Google 臺股題材 RSS 之即時情緒判讀</p>
+          </div>
+        </div>
+        <div id="news-headlines-list" class="news-headlines-list"></div>
+      </div>
     </section>
 
     <!-- TAB 3.2: DIMENSION RANKINGS -->

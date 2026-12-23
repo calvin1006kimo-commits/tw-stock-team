@@ -98,6 +98,7 @@ def init_db(db_path: Path = DB_PATH) -> None:
             swing_picks_json TEXT NOT NULL,
             risk_guidance TEXT NOT NULL,
             validation_json TEXT DEFAULT '{}',
+            news_intel_json TEXT DEFAULT '{}',
             PRIMARY KEY (trade_date, session)
         );
 
@@ -149,10 +150,12 @@ def init_db(db_path: Path = DB_PATH) -> None:
         """
     )
 
-    # Safe migration for existing databases missing validation_json
+    # Safe migration for existing databases missing validation_json / news_intel_json
     cols = {r["name"] for r in cur.execute("PRAGMA table_info(daily_reports)").fetchall()}
     if "validation_json" not in cols:
         cur.execute("ALTER TABLE daily_reports ADD COLUMN validation_json TEXT DEFAULT '{}'")
+    if "news_intel_json" not in cols:
+        cur.execute("ALTER TABLE daily_reports ADD COLUMN news_intel_json TEXT DEFAULT '{}'")
 
     defaults = {
         "thermometer_weights": DEFAULT_THERMOMETER_WEIGHTS,
@@ -237,4 +240,5 @@ def get_report(trade_date: Optional[str], session: str = "evening", db_path: Pat
         "swing_picks": json.loads(row["swing_picks_json"]),
         "risk_guidance": row["risk_guidance"],
         "validation": json.loads(row["validation_json"] or "{}") if "validation_json" in row.keys() else {},
+        "news_intel": json.loads(row["news_intel_json"] or "{}") if "news_intel_json" in row.keys() else {},
     }

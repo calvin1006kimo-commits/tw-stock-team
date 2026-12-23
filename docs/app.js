@@ -185,6 +185,7 @@ async function loadOverview() {
   renderPickCards("day-trade-under-200", dtUnder, "day_trade");
   renderPickCards("day-trade-over-200", dtOver, "day_trade");
   renderPickCards("swing-cards", data.report.swing_picks, "swing");
+  renderNewsRadar(data.report.news_intel || {});
 }
 
 const DIM_META = {
@@ -438,6 +439,81 @@ function renderMiniList(containerId, picks) {
         </div>
       </div>`
     )
+    .join("");
+}
+
+function renderNewsRadar(ni) {
+  const kpiEl = document.getElementById("news-kpi-grid");
+  if (!kpiEl) return;
+  if (!ni || (!ni.themes && !ni.bullish_picks)) {
+    kpiEl.innerHTML = `<div class="card"><p class="muted">此日期報告尚無消息面題材雷達資料，請切換至最新日期或同步最新資料。</p></div>`;
+    return;
+  }
+
+  document.getElementById("news-updated-at").textContent = `更新時間 ${ni.updated_at || "--"}`;
+  const sent = Number(ni.market_news_sentiment || 50);
+  kpiEl.innerHTML = [
+    { label: "主動搜集新聞總數", val: `${ni.total_articles || 0} 則`, cls: "" },
+    { label: "利多偏多新聞", val: `${ni.bullish_news_count || 0} 則`, cls: "up" },
+    { label: "利空警戒新聞", val: `${ni.bearish_news_count || 0} 則`, cls: "down" },
+    { label: "消息面綜合情緒", val: `${sent.toFixed(1)} / 100`, cls: sent >= 55 ? "up" : sent <= 45 ? "down" : "" },
+  ]
+    .map((k) => `<div class="kpi-card"><div class="label">${k.label}</div><div class="value ${k.cls}">${k.val}</div></div>`)
+    .join("");
+
+  // Theme cards
+  document.getElementById("news-themes-grid").innerHTML = (ni.themes || [])
+    .map((t) => {
+      const pCls = t.outlook === "bullish" ? "pill-up" : t.outlook === "bearish" ? "pill-down" : "pill-neutral";
+      const stockBtns = (t.stocks || [])
+        .map(
+          (s) =>
+            `<button type="button" class="chip-btn" onclick="openStockModal('${s.code}')">${s.code} ${s.name} <span class="${clsSign(s.change_pct)}">${fmtSigned(s.change_pct)}</span></button>`
+        )
+        .join("");
+      const hls = (t.top_headlines || []).slice(0, 2).map((h) => `<div class="muted">• ${h}</div>`).join("");
+      return `
+        <div class="theme-card ${t.outlook}">
+          <div class="theme-top">
+            <strong>${t.name}</strong>
+            <span class="pill ${pCls}">${t.outlook_label} (${t.sentiment_score})</span>
+          </div>
+          <div class="muted">相關新聞：${t.news_count} 則</div>
+          <div>${hls}</div>
+          <div class="theme-stocks">${stockBtns}</div>
+        </div>`;
+    })
+    .join("");
+
+  const renderNewsPick = (p, isBull) => `
+    <div class="news-pick-card" onclick="openStockModal('${p.code}')">
+      <div class="pick-top" style="margin-bottom:6px;">
+        <div>
+          <strong>${p.code} ${p.name}</strong> <span class="pick-sector">${p.sector}</span>
+          <div class="muted">收 <strong class="${clsSign(p.change_pct)}">${p.close} (${fmtSigned(p.change_pct)})</strong> ・ 消息 ${p.news_score} 分 ・ 綜合 ${p.total_score} 分</div>
+        </div>
+        <span class="pill ${isBull ? "pill-up" : "pill-down"}">${p.verdict}</span>
+      </div>
+      <div class="muted" style="margin-bottom:6px;">🗞️ ${(p.catalysts && p.catalysts[0]) || "持續追蹤題材動態"}</div>
+      <div style="font-size:12.5px;">📌 ${p.action}</div>
+    </div>`;
+
+  document.getElementById("news-bullish-list").innerHTML = (ni.bullish_picks || []).map((p) => renderNewsPick(p, true)).join("");
+  document.getElementById("news-bearish-list").innerHTML = (ni.bearish_alerts || []).map((p) => renderNewsPick(p, false)).join("");
+
+  document.getElementById("news-headlines-list").innerHTML = (ni.headlines || [])
+    .map((h) => {
+      const pCls = h.direction === "bullish" ? "pill-up" : h.direction === "bearish" ? "pill-down" : "pill-neutral";
+      const dLbl = h.direction === "bullish" ? "📈 利多" : h.direction === "bearish" ? "📉 利空" : "⚪ 中性";
+      const titleHtml = h.link ? `<a href="${h.link}" target="_blank" rel="noopener">${h.title}</a>` : `<span>${h.title}</span>`;
+      const tags = (h.matched_themes || []).concat(h.matched_stocks || []).slice(0, 3)
+        .map((t) => `<span class="pick-sector">${t}</span>`).join("");
+      return `
+        <div class="headline-row">
+          <div><span class="pill ${pCls}" style="margin-right:6px;">${dLbl}</span>${titleHtml} ${tags}</div>
+          <span class="muted">${h.source || ""}</span>
+        </div>`;
+    })
     .join("");
 }
 
