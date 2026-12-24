@@ -688,9 +688,10 @@ def sync_live_market_data(db_path: Path = DB_PATH, clear_existing: bool = False)
 def _fetch_yahoo_chart_latest(symbol: str) -> Tuple[Optional[float], Optional[float]]:
     """Fetch (last_price, change_pct) from Yahoo Finance query2 (fallback query1).
 
-    Properly handles trailing None in Yahoo's daily close array (e.g. TSM right
-    after US market close) by pairing meta.regularMarketPrice with the previous
-    session's settled close.
+    Matches meta.regularMarketPrice against the latest settled daily bar whose
+    exchange-local date is strictly earlier than meta.regularMarketTime's date.
+    This guarantees the exact 1-session return even during US intraday hours or
+    right after US close before Yahoo appends the new daily bar to closes[].
     """
     enc = urllib.parse.quote(symbol, safe="")
     for host in ("query2.finance.yahoo.com", "query1.finance.yahoo.com"):
@@ -704,21 +705,36 @@ def _fetch_yahoo_chart_latest(symbol: str) -> Tuple[Optional[float], Optional[fl
                 continue
             res = results[0]
             meta = res.get("meta", {})
-            raw_closes = res.get("indicators", {}).get("quote", [{}])[0].get("close", [])
+            timestamps = res.get("timestamp", []) or []
+            raw_closes = res.get("indicators", {}).get("quote", [{}])[0].get("close", []) or []
             reg_price = meta.get("regularMarketPrice")
+            reg_time = meta.get("regularMarketTime")
+            gmtoffset = int(meta.get("gmtoffset") or -18000)
+            tz = dt.timezone(dt.timedelta(seconds=gmtoffset))
 
-            if raw_closes and raw_closes[-1] is None and reg_price is not None:
-                prev_candidates = [c for c in raw_closes[:-1] if c is not None]
+            dated_bars: List[Tuple[dt.date, float]] = []
+            for ts, c in zip(timestamps, raw_closes):
+                if ts is not None and c is not None:
+                    d_local = dt.datetime.fromtimestamp(int(ts), tz).date()
+                    dated_bars.append((d_local, float(c)))
+
+            if reg_price is not None and reg_time is not None:
+                reg_date = dt.datetime.fromtimestamp(int(reg_time), tz).date()
                 last_val = float(reg_price)
-                prev_val = float(prev_candidates[-1]) if prev_candidates else last_val
+                prev_bars = [c for d, c in dated_bars if d < reg_date]
+                if prev_bars:
+                    prev_val = prev_bars[-1]
+                elif len(dated_bars) >= 2:
+                    prev_val = dated_bars[-2][1]
+                else:
+                    prev_val = last_val
+            elif len(dated_bars) >= 2:
+                last_val = dated_bars[-1][1]
+                prev_val = dated_bars[-2][1]
+            elif len(dated_bars) == 1:
+                return round(dated_bars[-1][1], 2), 0.0
             else:
-                valid = [float(c) for c in raw_closes if c is not None]
-                if not valid and reg_price is not None:
-                    return round(float(reg_price), 2), 0.0
-                if not valid:
-                    continue
-                last_val = float(reg_price) if reg_price is not None else valid[-1]
-                prev_val = valid[-2] if len(valid) >= 2 else valid[-1]
+                continue
 
             pct = round(((last_val - prev_val) / max(prev_val, 0.0001)) * 100.0, 2)
             return round(last_val, 2), pct
